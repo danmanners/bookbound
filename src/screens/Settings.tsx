@@ -171,7 +171,7 @@ export default function Settings() {
           <Info className="h-5 w-5" />
         </span>
         <div>
-          <p className="font-display text-base font-semibold text-ink">Bookbound v0.1.0</p>
+          <p className="font-display text-base font-semibold text-ink">Bookbound v{__APP_VERSION__}</p>
           <p className="text-xs text-ink-soft">
             {books.length} books · {totalCopies} copies ({owned} owned) · {locations.length} shelves
           </p>
