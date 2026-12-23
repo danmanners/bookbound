@@ -38,6 +38,13 @@ RUN bun run build
 # Latest unprivileged nginx (1.31.7-alpine3.24) — runs as uid 101, port 8080
 FROM nginxinc/nginx-unprivileged:1.31.7-alpine3.24@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS serve
 
+# Refresh packages to pick up fixes for the CVEs reported by Trivy —
+# the latest published nginx-unprivileged still ships alpine 3.24.2
+# packages with 33 HIGH/CRITICAL findings.
+USER root
+RUN apk upgrade --no-cache
+USER 101
+
 # SPA config (static — copied from the build context)
 COPY build/nginx.conf /etc/nginx/conf.d/default.conf
 COPY build/csp.conf /etc/nginx/csp.conf
