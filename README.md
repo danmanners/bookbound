@@ -10,7 +10,7 @@ A cozy bookshop coffee-shop mashup of Goodreads + romance.io + a physical librar
 
 Design system: parchment-and-espresso — latte cream `#f3e8d7`, roasted mocha `#7c4a2d`, caramel `#9c5e2d`, eucalyptus sage and plum. Fraunces (display) + Inter (body), self-hosted.
 
-**Status:** v0.1.0 — MVP in progress. See `docs/spec.md` for the full product spec and milestones.
+**Status:** v0.2.6 — MVP complete; Firebase sync live (post-MVP). See `docs/spec.md` for the full product spec and milestones.
 
 ## Local development
 
@@ -36,7 +36,8 @@ React 19 · TypeScript 6 (ESLint-compatible pin, see spec R1) · Vite 8 · Tailw
 ## Layout
 
 ```
-src/lib/      pure logic (model, seed, dates, stats, isbn, lookup) — unit-tested
+src/lib/      pure logic (model, seed, dates, stats, isbn, lookup, coverImage,
+              deleteAccount) — unit-tested
 src/store/    zustand store (persisted); actions are the only writers
 src/components/ shared UI (Shell, EmptyState, Cover, Charts…)
 src/screens/  one file per route (lazy-loaded)
@@ -44,6 +45,14 @@ src/test/     vitest setup + colocated tests
 infra/        OpenTofu/Terraform for the Firebase backend (post-MVP)
 docs/         spec, terrakube setup
 ```
+
+## Features
+
+- **Library tracking** — shelves, ratings, 5-star review, reading progress, goals, streaks, archive.org ISBN lookup (13→10 conversion), barcode scanning — with an optional **compressed cover image** per book (Open Library covers, canvas-compressed ≤ ~150KB, stored with the book, works offline).
+- **Romance discovery** — spice-flame ratings, trope tags, swipe deck, pairing suggestions. The demo deck is guest-only; a signed-in account never shows seed cards.
+- **Physical library** — locations with capacity, conditions, checkout/return with overdue alerts.
+- **Sync** — Firestore-first, offline-first (localStorage cache), profile-per-user, App Check enforced.
+- **Accounts** — email/password auth (or Google SSO, M9). Delete your account from Settings (typed-email confirm; wipes Firestore + local state + the auth user).
 
 ## Container (M6)
 
