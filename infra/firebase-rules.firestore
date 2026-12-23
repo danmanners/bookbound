@@ -39,20 +39,26 @@ service cloud.firestore {
       return isSharedLibrary(ownerId) && membershipData(ownerId).role == 'librarian';
     }
 
+    // The target — addressed by email OR by the target's stored handle.
+    function shareAddressedToMe(d) {
+      return ('targetEmail' in d && d.targetEmail != null && d.targetEmail == request.auth.token.email.lower())
+        || ('targetHandle' in d && d.targetHandle != null && d.targetHandle == get(/databases/$(database)/documents/users/$(request.auth.uid)/settings/app).data.profile.handle);
+    }
+
     function isValidShareData() {
       let d = request.resource.data;
-      return d.keys().hasAll(['ownerId', 'ownerEmail', 'targetEmail', 'targetUserId', 'role', 'status', 'createdAt', 'acceptedAt'])
+      let hasEmail = 'targetEmail' in d && d.targetEmail != null && d.targetEmail is string && d.targetEmail.size() <= 200 && d.targetEmail.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+      let hasHandle = 'targetHandle' in d && d.targetHandle != null && d.targetHandle is string && d.targetHandle.size() > 0 && d.targetHandle.size() <= 30 && d.targetHandle.matches('^[a-z0-9_-]+$');
+      return d.keys().hasAll(['ownerId', 'ownerEmail', 'ownerLabel', 'targetUserId', 'role', 'status', 'createdAt', 'acceptedAt'])
         && d.ownerId is string && d.ownerId.size() > 0 && d.ownerId.size() <= 64
         && d.ownerEmail is string && d.ownerEmail.size() <= 200
-        && d.targetEmail is string && d.targetEmail.size() <= 200
-        && d.targetEmail.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && d.ownerLabel is string && d.ownerLabel.size() > 0 && d.ownerLabel.size() <= 100
+        && (hasEmail && !hasHandle || !hasEmail && hasHandle)
         && d.role in ['librarian', 'patron']
         && d.status == 'pending'
         && d.createdAt is string && d.createdAt.size() <= 40
         && d.targetUserId == null
-        && d.acceptedAt == null
-        && (!('ownerName' in d) || d.ownerName == null || (d.ownerName is string && d.ownerName.size() <= 100))
-        && (!('ownerHandle' in d) || d.ownerHandle == null || (d.ownerHandle is string && d.ownerHandle.size() <= 60 && d.ownerHandle.matches('^[a-z0-9_-]*$')));
+        && d.acceptedAt == null;
     }
 
     function isValidMembershipData() {
@@ -136,7 +142,8 @@ service cloud.firestore {
       return d.keys().hasAll(['goalBooksPerMonth', 'goalPagesPerMonth'])
         && d.goalBooksPerMonth is number && d.goalBooksPerMonth >= 0 && d.goalBooksPerMonth <= 60
         && d.goalPagesPerMonth is number && d.goalPagesPerMonth >= 0 && d.goalPagesPerMonth <= 100000
-        && (!('profile' in d) || d.profile == null || isValidProfile(d.profile));
+        && (!('profile' in d) || d.profile == null || isValidProfile(d.profile))
+        && (!('shareBy' in d) || d.shareBy in ['email', 'firstName', 'fullName', 'handle']);
     }
 
     match /users/{userId}/books/{bookId} {
@@ -179,13 +186,13 @@ service cloud.firestore {
       allow read: if resource == null
         ? (isSignedIn() && shareId.split('__')[0] == request.auth.uid)
         : (resource.data.ownerId == request.auth.uid
-          || resource.data.targetEmail == request.auth.token.email.lower());
+          || shareAddressedToMe(resource.data));
       // Only the owner invites, in `pending` form.
       allow create: if isSignedIn() && request.resource.data.ownerId == request.auth.uid && isValidShareData();
       // Only the target flips pending → accepted (and the accepted fields
       // are pinned: the share's identity fields never change on accept).
       allow update: if isSignedIn()
-        && resource.data.targetEmail == request.auth.token.email.lower()
+        && shareAddressedToMe(resource.data)
         && resource.data.status == 'pending'
         && request.resource.data.status == 'accepted'
         && request.resource.data.targetUserId == request.auth.uid
@@ -195,7 +202,7 @@ service cloud.firestore {
       // leaving an accepted share ends access at the next read.
       allow delete: if isSignedIn()
         && (resource.data.ownerId == request.auth.uid
-          || resource.data.targetEmail == request.auth.token.email.lower());
+          || shareAddressedToMe(resource.data));
     }
 
     // --- Memberships (target-side access tokens) ────────────────────────────
@@ -210,7 +217,7 @@ service cloud.firestore {
         && request.resource.data.ownerId == ownerId
         && exists(/databases/$(database)/documents/shares/$(request.resource.data.shareId))
         && get(/databases/$(database)/documents/shares/$(request.resource.data.shareId)).data.ownerId == ownerId
-        && get(/databases/$(database)/documents/shares/$(request.resource.data.shareId)).data.targetEmail == request.auth.token.email.lower()
+        && shareAddressedToMe(get(/databases/$(database)/documents/shares/$(request.resource.data.shareId)).data)
         && get(/databases/$(database)/documents/shares/$(request.resource.data.shareId)).data.targetUserId == request.auth.uid
         && get(/databases/$(database)/documents/shares/$(request.resource.data.shareId)).data.status == 'accepted'
         && get(/databases/$(database)/documents/shares/$(request.resource.data.shareId)).data.role == request.resource.data.role;

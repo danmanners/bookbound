@@ -7,8 +7,10 @@ import { useSyncStatus } from '../lib/syncState';
 import Sheet from '../components/Sheet';
 import { deleteAccount } from '../lib/deleteAccount';
 import ShareSheet from '../components/ShareSheet';
+import { resolveLabel } from '../lib/shares';
+import type { ShareBy } from '../lib/model';
 import { revokeShare } from '../lib/shared';
-import { SHARE_ROLE_LABEL } from '../lib/shares';
+import { SHARE_ROLE_LABEL, targetDisplay } from '../lib/shares';
 
 export default function Settings() {
   const exportJSON = useBookbound((s) => s.exportJSON);
@@ -20,6 +22,7 @@ export default function Settings() {
   const copies = useBookbound((s) => s.copies);
   const settings = useBookbound((s) => s.settings);
   const setProfile = useBookbound((s) => s.setProfile);
+  const setShareBy = useBookbound((s) => s.setShareBy);
   const setGoalBooks = useBookbound((s) => s.setGoalBooksPerMonth);
   const setGoalPages = useBookbound((s) => s.setGoalPagesPerMonth);
 
@@ -34,6 +37,7 @@ export default function Settings() {
   const [firstNameInput, setFirstNameInput] = useState(settings.profile?.firstName ?? '');
   const [lastNameInput, setLastNameInput] = useState(settings.profile?.lastName ?? '');
   const [handleInput, setHandleInput] = useState(settings.profile?.handle ?? '');
+  const [shareByInput, setShareByInput] = useState<ShareBy>(settings.shareBy ?? 'fullName');
 
   const show = (kind: 'ok' | 'err', text: string) => {
     setMessage({ kind, text });
@@ -78,22 +82,25 @@ export default function Settings() {
     show('ok', 'Library cleared.');
   };
 
-  const revoke = async (email: string) => {
+  const revoke = async (share: (typeof shares)[number]) => {
     if (revoking) return;
-    setRevoking(email);
+    const key = shareKey(share);
+    setRevoking(key);
     setRevokeError(null);
-    const share = shares.find((s) => s.targetEmail === email);
-    if (share) {
-      const result = await revokeShare(share);
-      if (!result.ok && result.error) setRevokeError(result.error);
-    }
+    const result = await revokeShare(share);
+    if (!result.ok && result.error) setRevokeError(result.error);
     setRevoking(null);
   };
 
+  // The inline lists key each row by the target's display identity.
+  const shareKey = (share: (typeof shares)[number]) => targetDisplay(share);
+
   const saveProfile = () => {
     setProfile({ firstName: firstNameInput, lastName: lastNameInput, handle: handleInput });
+    setShareBy(shareByInput);
     show('ok', 'Profile saved — this is what librarians will see as "Shared by".');
   };
+
 
   const saveGoals = () => {
     const b = Number(goalBooksInput);
@@ -109,6 +116,8 @@ export default function Settings() {
   const pendingShares = shares.filter((s) => s.status === 'pending');
 
   const { user, loading: authLoading, configured, signOut } = useAuth();
+
+  const previewLabel = resolveLabel(shareByInput, { firstName: firstNameInput, lastName: lastNameInput, handle: handleInput }, user?.email ?? 'you');
   const syncPhase = useSyncStatus((s) => s.phase);
 
   // danger zone — delete account
@@ -257,18 +266,18 @@ export default function Settings() {
             ) : (
               <ul className="mt-1.5 flex flex-col gap-2">
                 {acceptedShares.map((s) => (
-                  <li key={s.targetEmail} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-raised px-3 py-2.5">
+                  <li key={shareKey(s)} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-raised px-3 py-2.5">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-ink">{s.targetEmail}</p>
                       <p className="text-[11px] text-ink-soft">{SHARE_ROLE_LABEL[s.role]} — access granted</p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => void revoke(s.targetEmail)}
-                      disabled={revoking === s.targetEmail}
+                      onClick={() => void revoke(s)}
+                      disabled={revoking === shareKey(s)}
                       className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-danger/10 px-2.5 text-xs font-semibold text-danger hover:bg-danger/20 disabled:opacity-50"
                     >
-                      {revoking === s.targetEmail ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserX className="h-3.5 w-3.5" />}
+                      {revoking === shareKey(s) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserX className="h-3.5 w-3.5" />}
                       Revoke
                     </button>
                   </li>
@@ -284,18 +293,18 @@ export default function Settings() {
             ) : (
               <ul className="mt-1.5 flex flex-col gap-2">
                 {pendingShares.map((s) => (
-                  <li key={s.targetEmail} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-raised px-3 py-2.5">
+                  <li key={shareKey(s)} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-raised px-3 py-2.5">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-ink">{s.targetEmail}</p>
+                      <p className="truncate text-sm font-semibold text-ink">{targetDisplay(s)}</p>
                       <p className="text-[11px] text-ink-soft">Invited as {SHARE_ROLE_LABEL[s.role]} — waiting for them to accept</p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => void revoke(s.targetEmail)}
-                      disabled={revoking === s.targetEmail}
+                      onClick={() => void revoke(s)}
+                      disabled={revoking === shareKey(s)}
                       className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-line px-2.5 text-xs font-semibold text-ink-soft hover:bg-ink/5 disabled:opacity-50"
                     >
-                      {revoking === s.targetEmail ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserX className="h-3.5 w-3.5" />}
+                      {revoking === shareKey(s) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserX className="h-3.5 w-3.5" />}
                       Cancel
                     </button>
                   </li>
@@ -367,6 +376,31 @@ export default function Settings() {
             />
           </span>
         </label>
+        <fieldset className="mt-3">
+          <legend className="text-xs font-semibold text-ink-soft">Shared by</legend>
+          <div className="mt-1.5 grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="What you share as">
+            {([
+              { id: 'email', label: 'Email' },
+              { id: 'firstName', label: 'First name' },
+              { id: 'fullName', label: 'Full name' },
+              { id: 'handle', label: 'Handle' }
+            ] as const).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                role="radio"
+                aria-checked={shareByInput === opt.id}
+                onClick={() => setShareByInput(opt.id)}
+                className={`h-10 rounded-xl border text-xs font-semibold transition-colors ${shareByInput === opt.id ? 'border-mocha bg-mocha text-cream' : 'border-line bg-surface text-ink hover:bg-ink/5'}`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-ink-soft">
+            You share as <span className="font-semibold text-ink">{previewLabel}</span> — this is what appears as "Shared by" when you invite someone.
+          </p>
+        </fieldset>
         <button type="button" onClick={saveProfile} className="mt-3 h-11 w-full rounded-xl bg-mocha text-sm font-semibold text-cream">
           Save profile
         </button>
@@ -493,6 +527,7 @@ export default function Settings() {
           ownerEmail={user.email ?? ''}
           ownerUid={user.uid}
           ownerProfile={settings.profile ?? null}
+          shareBy={settings.shareBy ?? 'fullName'}
         />
       ) : null}
 

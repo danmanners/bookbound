@@ -9,10 +9,12 @@ import { useBookbound } from '../store/store';
 
 export default function SharingBridge() {
   const { user, configured } = useAuth();
+  const profile = useBookbound((s) => s.settings.profile);
   const setShares = useBookbound((s) => s.setShares);
   const setInvited = useBookbound((s) => s.setInvited);
   const setMemberships = useBookbound((s) => s.setMemberships);
   const clearSharing = useBookbound((s) => s.clearSharing);
+  const targetHandle = profile?.handle ?? undefined;
 
   useEffect(() => {
     if (!configured || !user || !user.email) {
@@ -29,7 +31,7 @@ export default function SharingBridge() {
         setShares(s.shares);
         setInvited(s.invited);
         setMemberships(s.memberships);
-      }, () => {});
+      }, () => {}, targetHandle);
       if (cancelled) {
         handle.stop();
         return;
@@ -41,7 +43,7 @@ export default function SharingBridge() {
       stop?.();
       clearSharing();
     };
-  }, [user, configured, setShares, setInvited, setMemberships, clearSharing]);
+  }, [user, configured, targetHandle, setShares, setInvited, setMemberships, clearSharing]);
 
   return null;
 }

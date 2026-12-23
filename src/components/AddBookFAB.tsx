@@ -1,13 +1,28 @@
 import { Plus } from 'lucide-react';
 import { useUI } from '../store/ui';
+import { useBookbound } from '../store/store';
+import { sharedByLabel } from '../lib/shares';
 import BookFormSheet from './BookFormSheet';
 
-/** FAB for Add Book — lives in the shell, opens the shared sheet. */
+/** FAB for Add Book — lives in the shell, opens the shared sheet. When the
+ * user has Librarian access to a shared library, the new-book form lets
+ * them pick which library to add to. */
 export default function AddBookFAB() {
   const sheetOpen = useUI((s) => s.sheetOpen);
   const editing = useUI((s) => s.editing);
   const closeSheet = useUI((s) => s.closeSheet);
   const openAddBook = useUI((s) => s.openAddBook);
+  const memberships = useBookbound((s) => s.memberships);
+  const invited = useBookbound((s) => s.invited);
+
+  // Librarian-shared libraries — eligible "add to" targets for a new book.
+  const sharedTargets = memberships
+    .filter((m) => m.role === 'librarian')
+    .map((m) => {
+      const acceptedShare = invited.find((s) => s.ownerId === m.ownerId && s.status === 'accepted');
+      return acceptedShare ? { ownerId: m.ownerId, label: sharedByLabel(acceptedShare) } : null;
+    })
+    .filter((t): t is { ownerId: string; label: string } => t !== null);
 
   return (
     <>
@@ -27,6 +42,7 @@ export default function AddBookFAB() {
         open={sheetOpen}
         onClose={closeSheet}
         book={editing}
+        addTargets={editing === null && sharedTargets.length > 0 ? sharedTargets : undefined}
       />
     </>
   );

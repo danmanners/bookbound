@@ -124,10 +124,19 @@ export interface Profile {
   handle?: string;
 }
 
+/** What the owner presents when sharing a library. No "none" — email is
+ * always present (the invitation is always addressed by email or handle,
+ * and the owner always has an email). */
+export type ShareBy = 'email' | 'firstName' | 'fullName' | 'handle';
+
+export const SHARE_BY_OPTIONS: ShareBy[] = ['email', 'firstName', 'fullName', 'handle'];
+
 export interface Settings {
   goalBooksPerMonth: number;
   goalPagesPerMonth: number;
   profile?: Profile;
+  /** What the owner presents as "Shared by" — resolved at invite time. */
+  shareBy?: ShareBy;
 }
 
 export interface DiscoverCard {

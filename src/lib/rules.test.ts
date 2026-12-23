@@ -16,6 +16,7 @@ import { collection, doc, setDoc, getDoc, updateDoc, deleteDoc, query, where, ge
 
 const OWNER = { uid: 'owner-uid-1', email: 'owner@example.com' };
 const TARGET = { uid: 'target-uid-1', email: 'target@example.com' };
+const TARGET_HANDLE = 'partnerhandle';
 const THIRD = { uid: 'third-uid-1', email: 'third@example.com' };
 const RULES = readFileSync('infra/firebase-rules.firestore', 'utf8');
 
@@ -25,11 +26,12 @@ const ownerCtx = () => testEnv.authenticatedContext(OWNER.uid, { email: OWNER.em
 const targetCtx = () => testEnv.authenticatedContext(TARGET.uid, { email: TARGET.email });
 const thirdCtx = () => testEnv.authenticatedContext(THIRD.uid, { email: THIRD.email });
 
-/** Pending share as the owner would create it. */
+/** Pending share as the owner would create it — email invite. */
 const pendingShare = () => ({
   data: {
     ownerId: OWNER.uid,
     ownerEmail: OWNER.email,
+    ownerLabel: 'Dan Manners',
     targetEmail: TARGET.email,
     targetUserId: null,
     role: 'librarian',
@@ -38,6 +40,22 @@ const pendingShare = () => ({
     acceptedAt: null
   }
 });
+
+/** Pending share — handle invite (the owner invites by target's handle). */
+const pendingHandleShare = () => ({
+  data: {
+    ownerId: OWNER.uid,
+    ownerEmail: OWNER.email,
+    ownerLabel: '@ownerhandle',
+    targetHandle: TARGET_HANDLE,
+    targetUserId: null,
+    role: 'librarian',
+    status: 'pending',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    acceptedAt: null
+  }
+});
+
 
 beforeAll(async () => {
   testEnv = await initializeTestEnvironment({
@@ -65,6 +83,7 @@ async function acceptAndJoin(role: 'librarian' | 'patron') {
   await assertSucceeds(setDoc(doc(ownerDb, 'shares', shareId), {
     ownerId: OWNER.uid,
     ownerEmail: OWNER.email,
+    ownerLabel: 'Dan Manners',
     targetEmail: TARGET.email,
     targetUserId: null,
     role,
@@ -275,3 +294,85 @@ describe('membership + shared library access', () => {
     await assertFails(getDoc(doc(targetCtx().firestore(), 'users', OWNER.uid, 'settings', 'app')));
   });
 });
+
+/** Creates the target's own settings doc with the given handle (the rules
+ * read it to authorize handle invites). */
+async function seedTargetSettings(handle: string | null) {
+  const targetDb = targetCtx().firestore();
+  await setDoc(doc(targetDb, 'users', TARGET.uid, 'settings', 'app'), {
+    goalBooksPerMonth: 1,
+    goalPagesPerMonth: 500,
+    ...(handle
+      ? { profile: { firstName: 'Target', handle } }
+      : {})
+  });
+}
+
+describe('handle invites', () => {
+  it('lets the owner create a pending handle share', async () => {
+    const ownerDb = ownerCtx().firestore();
+    const { data } = pendingHandleShare();
+    await assertSucceeds(setDoc(doc(ownerDb, 'shares', 'owner-uid-1__partnerhandle'), data));
+  });
+
+  it('rejects a handle invite that is also email-addressed', async () => {
+    const ownerDb = ownerCtx().firestore();
+    const { data } = pendingHandleShare();
+    await assertFails(setDoc(doc(ownerDb, 'shares', 'owner-uid-1__partnerhandle'), { ...data, targetEmail: 'target@example.com' }));
+  });
+
+  it('rejects a handle invite addressed by neither', async () => {
+    const ownerDb = ownerCtx().firestore();
+    const { data } = pendingHandleShare();
+    const rest = Object.fromEntries(Object.entries(data).filter(([k]) => k !== 'targetHandle'));
+    await assertFails(setDoc(doc(ownerDb, 'shares', 'owner-uid-1__partnerhandle'), rest));
+  });
+
+  it('lets the target read, accept, and join a handle invite', async () => {
+    await seedTargetSettings(TARGET_HANDLE);
+    const ownerDb = ownerCtx().firestore();
+    const { data } = pendingHandleShare();
+    await assertSucceeds(setDoc(doc(ownerDb, 'shares', 'owner-uid-1__partnerhandle'), data));
+    const targetDb = targetCtx().firestore();
+    await assertSucceeds(getDoc(doc(targetDb, 'shares', 'owner-uid-1__partnerhandle')));
+    await assertSucceeds(updateDoc(doc(targetDb, 'shares', 'owner-uid-1__partnerhandle'), {
+      status: 'accepted',
+      targetUserId: TARGET.uid,
+      acceptedAt: '2026-01-01T00:01:00.000Z'
+    }));
+    await assertSucceeds(setDoc(doc(targetDb, 'users', TARGET.uid, 'memberships', OWNER.uid), {
+      ownerId: OWNER.uid,
+      role: 'librarian',
+      shareId: 'owner-uid-1__partnerhandle',
+      acceptedAt: '2026-01-01T00:01:00.000Z'
+    }));
+  });
+
+  it('keeps the handle invite sealed to someone without the handle (or the handle)', async () => {
+    await seedTargetSettings('someoneelse');
+    const ownerDb = ownerCtx().firestore();
+    const { data } = pendingHandleShare();
+    await assertSucceeds(setDoc(doc(ownerDb, 'shares', 'owner-uid-1__partnerhandle'), data));
+    const targetDb = targetCtx().firestore();
+    await assertFails(getDoc(doc(targetDb, 'shares', 'owner-uid-1__partnerhandle')));
+  });
+
+  it('lets someone without a stored handle read nothing addressed to a handle', async () => {
+    // no settings doc for the target at all
+    await seedTargetSettings(null);
+    const ownerDb = ownerCtx().firestore();
+    const { data } = pendingHandleShare();
+    await assertSucceeds(setDoc(doc(ownerDb, 'shares', 'owner-uid-1__partnerhandle'), data));
+    const targetDb = targetCtx().firestore();
+    await assertFails(getDoc(doc(targetDb, 'shares', 'owner-uid-1__partnerhandle')));
+  });
+
+  it('lets the owner revoke a handle invite', async () => {
+    await seedTargetSettings(TARGET_HANDLE);
+    const ownerDb = ownerCtx().firestore();
+    const { data } = pendingHandleShare();
+    await assertSucceeds(setDoc(doc(ownerDb, 'shares', 'owner-uid-1__partnerhandle'), data));
+    await assertSucceeds(deleteDoc(doc(ownerDb, 'shares', 'owner-uid-1__partnerhandle')));
+  });
+});
+

@@ -1,16 +1,17 @@
 import { describe, it, expect } from 'vitest';
-import { isValidEmail, isValidShare, isValidMembership, shareIdFor, sharedByLabel, SHARE_ROLES } from './shares';
+import { isValidEmail, isValidShare, isValidMembership, shareIdFor, sharedByLabel, targetDisplay, resolveLabel, SHARE_ROLES } from './shares';
 
 const pending = {
   ownerId: 'owner-1',
   ownerEmail: 'owner@example.com',
+  ownerLabel: 'Dan Manners',
   targetEmail: 'partner@example.com',
   targetUserId: null,
   role: 'librarian',
   status: 'pending',
   createdAt: '2026-01-01T00:00:00.000Z',
   acceptedAt: null
-};
+} as const;
 
 describe('isValidEmail', () => {
   it('accepts normal emails', () => {
@@ -76,27 +77,72 @@ describe('SHARE_ROLES', () => {
   });
 });
 
-describe('isValidShare with owner profile fields', () => {
-  it('accepts the pending share without a profile (optional)', () => {
+describe('isValidShare', () => {
+  it('accepts the pending share (email invite)', () => {
     expect(isValidShare(pending)).toBe(true);
   });
-  it('accepts an ownerName + ownerHandle', () => {
-    expect(isValidShare({ ...pending, ownerName: 'Dan Manners', ownerHandle: 'danmanners' })).toBe(true);
+  it('accepts a handle invite', () => {
+    expect(isValidShare({ ...pending, targetEmail: null, targetHandle: 'partner' })).toBe(true);
   });
-  it('rejects malformed handle and overlong name', () => {
-    expect(isValidShare({ ...pending, ownerHandle: 'not a handle!' })).toBe(false);
-    expect(isValidShare({ ...pending, ownerName: 'x'.repeat(101) })).toBe(false);
+  it('rejects an invite addressed by BOTH email and handle', () => {
+    expect(isValidShare({ ...pending, targetHandle: 'partner' })).toBe(false);
+  });
+  it('rejects an invite addressed by neither', () => {
+    expect(isValidShare({ ...pending, targetEmail: null })).toBe(false);
+  });
+  it('rejects a malformed handle', () => {
+    expect(isValidShare({ ...pending, targetEmail: null, targetHandle: 'not a handle!' })).toBe(false);
+  });
+  it('rejects an empty label', () => {
+    expect(isValidShare({ ...pending, ownerLabel: '' })).toBe(false);
+  });
+});
+
+describe('resolveLabel', () => {
+  const profile = { firstName: 'Dan', lastName: 'Manners', handle: 'danmanners' };
+  it('email — returns the owner email', () => {
+    expect(resolveLabel('email', profile, 'owner@example.com')).toBe('owner@example.com');
+  });
+  it('firstName — returns the first name', () => {
+    expect(resolveLabel('firstName', profile, 'owner@example.com')).toBe('Dan');
+  });
+  it('fullName — returns the full name', () => {
+    expect(resolveLabel('fullName', profile, 'owner@example.com')).toBe('Dan Manners');
+  });
+  it('handle — returns the @handle', () => {
+    expect(resolveLabel('handle', profile, 'owner@example.com')).toBe('@danmanners');
+  });
+  it('falls back: firstName with no first name — full name', () => {
+    expect(resolveLabel('firstName', { firstName: '', lastName: 'Manners' }, 'owner@example.com')).toBe('Manners');
+  });
+  it('falls back: handle with no handle — full name', () => {
+    expect(resolveLabel('handle', { firstName: 'Dan', lastName: 'Manners' }, 'owner@example.com')).toBe('Dan Manners');
+  });
+  it('falls back to email when everything is missing', () => {
+    expect(resolveLabel('fullName', null, 'owner@example.com')).toBe('owner@example.com');
+  });
+  it('falls back: firstName with no name — email', () => {
+    expect(resolveLabel('firstName', null, 'owner@example.com')).toBe('owner@example.com');
+  });
+});
+
+describe('targetDisplay', () => {
+  it('shows the email for email invites', () => {
+    expect(targetDisplay({ targetEmail: 'partner@example.com' })).toBe('partner@example.com');
+  });
+  it('shows the @handle for handle invites', () => {
+    expect(targetDisplay({ targetHandle: 'partner' })).toBe('@partner');
   });
 });
 
 describe('sharedByLabel', () => {
-  it('falls back to the email when nothing is set', () => {
-    expect(sharedByLabel({ ownerEmail: 'owner@example.com' })).toBe('owner@example.com');
+  it('uses the frozen ownerLabel when present', () => {
+    expect(sharedByLabel({ ownerLabel: 'Dan Manners', ownerEmail: 'owner@example.com' })).toBe('Dan Manners');
   });
-  it('uses the name + handle when present', () => {
-    expect(sharedByLabel({ ownerEmail: 'owner@example.com', ownerName: 'Dan Manners', ownerHandle: 'danmanners' })).toBe('Dan Manners (@danmanners)');
+  it('derives from legacy ownerName + ownerHandle fields', () => {
+    expect(sharedByLabel({ ownerLabel: '', ownerEmail: 'owner@example.com', ownerName: 'Dan Manners', ownerHandle: 'danmanners' })).toBe('Dan Manners (@danmanners)');
   });
-  it('uses the name without a handle when there is none', () => {
-    expect(sharedByLabel({ ownerEmail: 'owner@example.com', ownerName: 'Dan Manners' })).toBe('Dan Manners');
+  it('falls back to the email when label and legacy fields are missing', () => {
+    expect(sharedByLabel({ ownerLabel: '', ownerEmail: 'owner@example.com' })).toBe('owner@example.com');
   });
 });

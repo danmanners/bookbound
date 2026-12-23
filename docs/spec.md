@@ -417,8 +417,9 @@ breaks.
   exports data to a third party
 - **PII** — only email + uid + optional first/last name + handle, all stored
   in the user's own settings doc (never shared beyond the user's explicit
-  invitation — the owner name/handle is copied into the share doc at invite
-  time, display-only, never used for access control). No telemetry, no
+  invitation — a frozen "Shared by" label — the email / first name / full
+  name / handle the owner picks in Settings — is copied into the share doc at
+  invite time, display-only, never used for access control). No telemetry, no
   analytics, no crash reporting, no read-side callbacks beyond what the app calls
 
 ### Verification gates (enforced by tooling, not discipline)
@@ -510,13 +511,16 @@ co-living partners. Built with the sharing rules (emulator-verified) — not a
 separate app or backend.
 
 - **Data model** — an invitation lives at top-level `shares/{shareId}`
-  (ownerId + ownerEmail + targetEmail + role `librarian|patron` + status
-  `pending|accepted` + createdAt + optional ownerName/ownerHandle copied at
-  invite time). The owner creates it; the target — by email — accepts it
-  in-app (or leaves by deleting the share, pending or accepted — access is
-  cut at the next read); the owner revokes by deleting; the target declines
-  a pending share by deleting it. No email is sent: invitation + acceptance
-  are entirely in-app.
+  (ownerId + ownerEmail + exactly one of `targetEmail` (email invite) or
+  `targetHandle` (handle invite) + role `librarian|patron` + status
+  `pending|accepted` + createdAt + frozen display label `ownerLabel` copied
+  at invite time). The owner creates it; the target — by email or by handle —
+  accepts it in-app (or leaves by deleting the share, pending or accepted —
+  access is cut at the next read); the owner revokes by deleting; the target
+  declines a pending share by deleting it. No email is sent: invitation and
+  acceptance are entirely in-app. The deterministic share id is
+  `${ownerId}__${slug(targetKey)}` where the target key is the target email or
+  handle.
 - **Membership** — acceptance creates a doc at
   `users/{targetUid}/memberships/{ownerId}` with `{ ownerId, role, shareId,
   acceptedAt }`. It is the only access grant and is created only after a live
@@ -527,20 +531,25 @@ separate app or backend.
   books (and copies in the shelves tab via the shared book form). Access is
   cut at the next read when the owner revokes (or the target leaves) — the
   rules check the live share, not just the membership doc.
-- **Owner identity** — the owner's first/last name + handle (set in Settings,
-  persisted with the settings doc) are copied into the share at invite time
-  (`ownerName`/`ownerHandle`, display-only, not used for access control).
-  Every shared view — the pending banner, the Library's inline shared books,
-  the shared library header — shows "Shared by <name> (@handle)".
+- **What the owner presents** — Settings → Name & handle has a "Shared by"
+  picker: **Email, first name, full name, or handle** (no "none" — a share
+  always shows who shared it). The choice is frozen into the share as
+  `ownerLabel` at invite time (display-only, not used for access control).
+  Handle invites always present as the handle (the point of a handle invite
+  is to be addressed by it). Every shared view — the pending banner, the
+  Library's inline shared books, the shared library header, the add-book picker
+  — shows "Shared by <label>".
 - **UI** — Settings → "Share your library" — the owner sees who they've
-  shared with inline ("With access" — email, role, Revoke; "Pending" —
-  email, Cancel), and invites via a small "Invite" button (the sheet is
-  invite-only). Home → pending-invitation banner only. The
-  Library shows owned + shared books inline, tagged "Shared by" and routed
-  to `/shared/:ownerId` — the shared screen is where librarians add/edit/
-  delete books and checkout/return; the shelf picker on the shared add-book
-  form places a copy on an existing shelf. The shared library screen has a
-  Leave button for the target (any status).
+  shared with inline ("With access" — target, role, Revoke; "Pending" —
+  target, Cancel), and invites via a small "Invite" button (the sheet is
+  invite-only: **By email** or **By handle**). Home → pending-invitation
+  banner only. The Library shows owned + shared books inline, tagged "Shared
+  by" and routed to `/shared/:ownerId` — the shared screen is where librarians
+  add/edit/delete books and checkout/return. The add-book sheet (the + FAB)
+  lets a librarian-as-target pick WHICH shared library to add a book to
+  ("My library" + each Librarian-shared library), and the shelf picker on
+  the shared add-book form places a copy on an existing shelf. The shared
+  library screen has a Leave button for the target (any status).
 - **Rules under test** — `bun run test:rules` (emulator): invitation
   lifecycle, membership verification (no membership without a proven
   invitation), cross-user read access, revoke cutting access, role

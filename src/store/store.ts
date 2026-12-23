@@ -8,7 +8,8 @@
  */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { Envelope, Book, Copy, ShelfLocation, Settings, BookStatus, CopyStatus, Profile } from '../lib/model';
+import type { Envelope, Book, Copy, ShelfLocation, Settings, BookStatus, CopyStatus, Profile, ShareBy } from '../lib/model';
+import { SHARE_BY_OPTIONS } from '../lib/model';
 import { migrate, newId, envelopeOf } from '../lib/model';
 import { buildSeed } from '../lib/seed';
 import type { Share, Membership } from '../lib/shares';
@@ -73,6 +74,7 @@ export interface BookboundActions {
   setGoalBooksPerMonth: (n: number) => void;
   setGoalPagesPerMonth: (n: number) => void;
   setProfile: (patch: Partial<Profile>) => void;
+  setShareBy: (shareBy: ShareBy) => void;
 
   // maintenance
   exportJSON: () => string;
@@ -289,6 +291,10 @@ export const useBookbound = create<StoreState>()(
           const clear = !firstName && !lastName && !handle;
           return { settings: { ...s.settings, profile: clear ? undefined : { firstName, lastName: lastName || undefined, handle: handle || undefined } } };
         }),
+      setShareBy: (shareBy) =>
+        set((s) => ({
+          settings: { ...s.settings, shareBy: SHARE_BY_OPTIONS.includes(shareBy) ? shareBy : 'fullName' }
+        })),
 
       /* maintenance */
       exportJSON: () => {

@@ -15,7 +15,8 @@
  * This module is the only place that reads/writes the `shares` collection.
  */
 import { getFirebaseBundle } from './firebase';
-import { shareIdFor, isValidEmail, isValidShare, isValidMembership, type Share, type Membership, type ShareRole } from './shares';
+import { shareIdFor, isValidEmail, isValidHandle, isValidShare, isValidMembership, resolveLabel, type Share, type Membership, type ShareRole } from './shares';
+import type { Profile, ShareBy } from './model';
 import type { Book, Copy, LoanEvent, ShelfLocation } from './model';
 
 export interface SharedSnapshot {
@@ -35,21 +36,33 @@ export interface SharesApply {
   memberships: Membership[];
 }
 
-/** Validate + normalize a raw share doc (id was the share id). */
+/** Validate + normalize a raw share doc (id was the share id). Accepts the
+ * legacy ownerName/ownerHandle shape (shares created before ownerLabel
+ * existed — the label is derived for display only). */
 export function shareFromDoc(_id: string, data: unknown): Share | null {
   const d = data as Record<string, unknown>;
-  if (!d || !isValidShare(d)) return null;
+  if (!d) return null;
+  const legacy = !d.ownerLabel && (d.ownerName || d.ownerHandle);
+  if (legacy) {
+    const legacyLabel = (d.ownerName as string | null)?.trim()
+      ? `${(d.ownerName as string).trim()}${(d.ownerHandle as string | null)?.trim() ? ` (@${(d.ownerHandle as string).trim()})` : ''}`
+      : ((d.ownerHandle as string | null)?.trim() ? `@${(d.ownerHandle as string).trim()}` : null);
+    if (legacyLabel) {
+      return shareFromDoc(_id, { ...d, ownerLabel: legacyLabel });
+    }
+  }
+  if (!isValidShare(d)) return null;
   const share: Share = {
     ownerId: d.ownerId as string,
     ownerEmail: d.ownerEmail as string,
-    targetEmail: d.targetEmail as string,
+    ownerLabel: d.ownerLabel as string,
+    targetEmail: typeof d.targetEmail === 'string' ? d.targetEmail : null,
+    targetHandle: typeof d.targetHandle === 'string' ? d.targetHandle : null,
     targetUserId: (d.targetUserId as string | null) ?? null,
     role: d.role as ShareRole,
     status: d.status as 'pending' | 'accepted',
     createdAt: d.createdAt as string,
-    acceptedAt: (d.acceptedAt as string | null) ?? null,
-    ownerName: (d.ownerName as string | null) ?? null,
-    ownerHandle: (d.ownerHandle as string | null) ?? null
+    acceptedAt: (d.acceptedAt as string | null) ?? null
   };
   return share;
 }
@@ -67,47 +80,76 @@ export function membershipFromDoc(id: string, data: unknown): Membership | null 
   };
 }
 
+/** How an invitation is addressed — by the target's email or by their handle. */
+export type InviteMode = 'email' | 'handle';
+
+export interface InviteTarget {
+  mode: InviteMode;
+  /** Email mode — the target's Bookbound email. */
+  email?: string;
+  /** Handle mode — the target's @handle (no @ — the rules validate the slug). */
+  handle?: string;
+}
+
 /** Create an invitation (owner-side). Deterministic doc id — re-inviting the
- * same email for the same owner re-hits the same doc. The client pre-checks
+ * same target for the same owner re-hits the same doc. The client pre-checks
  * for a pending/accepted invite; the rules require a pending share doc. */
 export async function inviteToLibrary(
   ownerUid: string,
   ownerEmail: string,
-  targetEmail: string,
+  target: InviteTarget,
   role: ShareRole,
-  ownerProfile?: { firstName?: string; lastName?: string; handle?: string }
+  ownerProfile?: Pick<Profile, 'firstName' | 'lastName' | 'handle'> | null,
+  shareBy: ShareBy = 'fullName'
 ): Promise<{ ok: boolean; shareId?: string; error?: string }> {
-  const email = targetEmail.trim().toLowerCase();
-  if (!isValidEmail(email)) return { ok: false, error: 'That email address doesn’t look right.' };
-  if (email === ownerEmail.trim().toLowerCase()) return { ok: false, error: 'You can’t share your library with yourself.' };
-  // Carried on the share so the target sees who shared it — display-only,
-  // not used for access control.
-  const ownerName = ownerProfile?.firstName || ownerProfile?.lastName
-    ? `${ownerProfile?.firstName ?? ''} ${ownerProfile?.lastName ?? ''}`.trim()
-    : null;
-  const ownerHandle = ownerProfile?.handle ? ownerProfile.handle : null;
+  if (target.mode === 'email') {
+    const email = target.email?.trim().toLowerCase();
+    if (!email || !isValidEmail(email)) return { ok: false, error: 'That email address doesn’t look right.' };
+    if (email === ownerEmail.trim().toLowerCase()) return { ok: false, error: 'You can’t share your library with yourself.' };
+    const label = resolveLabel(shareBy, ownerProfile, ownerEmail);
+    return writeShare(ownerUid, ownerEmail, { label, email }, role);
+  }
+  const handle = target.handle?.trim().toLowerCase().replace(/^@/, '');
+  if (!handle || !isValidHandle(handle)) return { ok: false, error: 'That handle doesn’t look right — handles are lowercase letters, digits, dashes and underscores.' };
+  const selfProfileHandle = ownerProfile?.handle?.trim().toLowerCase();
+  if (handle === selfProfileHandle) return { ok: false, error: 'You can’t share your library with yourself.' };
+  // Inviting by handle — the label defaults to the owner's handle (an email
+  // is never shared for a handle invitation — the invite is addressed by handle).
+  const label = resolveLabel('handle', ownerProfile, ownerEmail);
+  return writeShare(ownerUid, ownerEmail, { label, handle }, role);
+}
+
+/** The shared write path — carried on the share so the target sees who
+ * shared it — display-only, not used for access control. */
+async function writeShare(
+  ownerUid: string,
+  ownerEmail: string,
+  address: { label: string; email?: string; handle?: string },
+  role: ShareRole
+): Promise<{ ok: boolean; shareId?: string; error?: string }> {
+  const targetKey = address.email ?? address.handle!;
   const bundle = await getFirebaseBundle();
   const { doc, setDoc, getDoc } = await import('firebase/firestore');
-  const shareId = shareIdFor(ownerUid, email);
+  const shareId = shareIdFor(ownerUid, targetKey);
   const ref = doc(bundle.firestore, 'shares', shareId);
   try {
     const existing = await getDoc(ref);
     if (existing.exists()) {
       const existingShare = shareFromDoc(shareId, existing.data());
-      if (existingShare?.status === 'pending') return { ok: false, error: 'An invitation to this email is already pending.' };
+      if (existingShare?.status === 'pending') return { ok: false, error: 'An invitation to this target is already pending.' };
       if (existingShare?.status === 'accepted') return { ok: false, error: 'This person already has access — revoke it first if you want to re-share.' };
     }
     await setDoc(ref, {
       ownerId: ownerUid,
       ownerEmail,
-      targetEmail: email,
+      ownerLabel: address.label,
+      ...(address.email ? { targetEmail: address.email } : {}),
+      ...(address.handle ? { targetHandle: address.handle } : {}),
       targetUserId: null,
       role,
       status: 'pending',
       createdAt: new Date().toISOString(),
-      acceptedAt: null,
-      ownerName,
-      ownerHandle
+      acceptedAt: null
     });
     return { ok: true, shareId };
   } catch (err) {
@@ -115,12 +157,18 @@ export async function inviteToLibrary(
   }
 }
 
+/** The target key the invite was addressed to — email or handle — used for
+ * the deterministic share id. */
+function targetKey(share: Share): string {
+  return (share.targetEmail ?? share.targetHandle) as string;
+}
+
 /** The target accepts the invitation: flips the share to accepted and creates
  * the membership token in its own collection. */
 export async function acceptShare(share: Share, targetUid: string): Promise<{ ok: boolean; error?: string }> {
   const bundle = await getFirebaseBundle();
   const { doc, updateDoc, setDoc } = await import('firebase/firestore');
-  const shareId = shareIdFor(share.ownerId, share.targetEmail);
+  const shareId = shareIdFor(share.ownerId, targetKey(share));
   try {
     await updateDoc(doc(bundle.firestore, 'shares', shareId), {
       status: 'accepted',
@@ -143,7 +191,7 @@ export async function acceptShare(share: Share, targetUid: string): Promise<{ ok
 export async function declineShare(share: Share): Promise<{ ok: boolean; error?: string }> {
   const bundle = await getFirebaseBundle();
   const { doc, deleteDoc } = await import('firebase/firestore');
-  const shareId = shareIdFor(share.ownerId, share.targetEmail);
+  const shareId = shareIdFor(share.ownerId, targetKey(share));
   try {
     await deleteDoc(doc(bundle.firestore, 'shares', shareId));
     return { ok: true };
@@ -156,7 +204,7 @@ export async function declineShare(share: Share): Promise<{ ok: boolean; error?:
 export async function revokeShare(share: Share): Promise<{ ok: boolean; error?: string }> {
   const bundle = await getFirebaseBundle();
   const { doc, deleteDoc } = await import('firebase/firestore');
-  const shareId = shareIdFor(share.ownerId, share.targetEmail);
+  const shareId = shareIdFor(share.ownerId, targetKey(share));
   try {
     await deleteDoc(doc(bundle.firestore, 'shares', shareId));
     return { ok: true };
@@ -172,17 +220,31 @@ export async function startSharing(
   uid: string,
   email: string,
   apply: (s: SharesApply) => void,
-  log: (msg: string) => void
+  log: (msg: string) => void,
+  handle?: string
 ): Promise<SharingHandle> {
   const bundle = await getFirebaseBundle();
   const { collection, query, where, onSnapshot } = await import('firebase/firestore');
   const firestore = bundle.firestore;
   const normalizedEmail = email.trim().toLowerCase();
+  const normalizedHandle = handle?.trim().toLowerCase().replace(/^@/, '') || null;
 
   let current: SharesApply = { shares: [], invited: [], memberships: [] };
   const listeners: Array<() => void> = [];
+  const invitedByEmail = new Map<string, Share>();
+  const invitedByHandle = new Map<string, Share>();
 
-  const push = () => apply({ ...current });
+  const mergeInvited = () => {
+    const byId = new Map<string, Share>();
+    for (const s of invitedByEmail.values()) byId.set(shareIdFor(s.ownerId, s.targetEmail ?? s.targetHandle ?? ''), s);
+    for (const s of invitedByHandle.values()) byId.set(shareIdFor(s.ownerId, s.targetEmail ?? s.targetHandle ?? ''), s);
+    current = { ...current, invited: [...byId.values()] };
+    push();
+  };
+
+  const push = () => {
+    apply({ ...current });
+  };
 
   // Owner-side invites (pending + accepted)
   const ownerQuery = query(collection(firestore, 'shares'), where('ownerId', '==', uid));
@@ -191,13 +253,30 @@ export async function startSharing(
     push();
   }, (err) => log(`owner shares listener failed: ${errMessage(err)}`)));
 
-  // Shares addressed to me — pending (accept/decline in the UI) and
+  // Shares addressed to me by email — pending (accept/decline in the UI) and
   // accepted (the shared-with-me list)
-  const inviteQuery = query(collection(firestore, 'shares'), where('targetEmail', '==', normalizedEmail));
-  listeners.push(onSnapshot(inviteQuery, (snap) => {
-    current = { ...current, invited: snap.docs.map((d) => shareFromDoc(d.id, d.data())).filter((s): s is Share => s !== null) };
-    push();
+  const emailQuery = query(collection(firestore, 'shares'), where('targetEmail', '==', normalizedEmail));
+  listeners.push(onSnapshot(emailQuery, (snap) => {
+    invitedByEmail.clear();
+    for (const d of snap.docs) {
+      const s = shareFromDoc(d.id, d.data());
+      if (s) invitedByEmail.set(shareIdFor(s.ownerId, s.targetEmail ?? ''), s);
+    }
+    mergeInvited();
   }, (err) => log(`invites listener failed: ${errMessage(err)}`)));
+
+  // Shares addressed to me by handle — only queried when the target has a handle
+  if (normalizedHandle) {
+    const handleQuery = query(collection(firestore, 'shares'), where('targetHandle', '==', normalizedHandle));
+    listeners.push(onSnapshot(handleQuery, (snap) => {
+      invitedByHandle.clear();
+      for (const d of snap.docs) {
+        const s = shareFromDoc(d.id, d.data());
+        if (s) invitedByHandle.set(shareIdFor(s.ownerId, s.targetHandle ?? ''), s);
+      }
+      mergeInvited();
+    }, (err) => log(`handle invites listener failed: ${errMessage(err)}`)));
+  }
 
   // Memberships (target-side) — each has a shareId pointing at its share
   const memQuery = query(collection(firestore, 'users', uid, 'memberships'));
@@ -405,7 +484,7 @@ export async function shareAddCopy(ownerId: string, copy: Record<string, unknown
 export async function leaveShare(share: Share, targetUid: string): Promise<{ ok: boolean; error?: string }> {
   const bundle = await getFirebaseBundle();
   const { doc, deleteDoc } = await import('firebase/firestore');
-  const shareId = shareIdFor(share.ownerId, share.targetEmail);
+  const shareId = shareIdFor(share.ownerId, targetKey(share));
   try {
     await deleteDoc(doc(bundle.firestore, 'shares', shareId));
     await deleteDoc(doc(bundle.firestore, 'users', targetUid, 'memberships', share.ownerId)).catch(() => {
@@ -415,4 +494,14 @@ export async function leaveShare(share: Share, targetUid: string): Promise<{ ok:
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
+}
+
+/** One-shot read of a shared library's shelves — for the add-book form's
+ * "add to a shelf" picker. Reads go through the same rules as every other
+ * reader; no caching. */
+export async function getSharedLocations(ownerId: string): Promise<ShelfLocation[]> {
+  const bundle = await getFirebaseBundle();
+  const { collection, getDocs } = await import('firebase/firestore');
+  const snap = await getDocs(collection(bundle.firestore, 'users', ownerId, 'locations'));
+  return snap.docs.map((d) => d.data() as ShelfLocation);
 }

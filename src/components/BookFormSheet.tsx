@@ -3,7 +3,7 @@ import { newId } from '../lib/model';
 import { Flame, ScanLine, Loader2, AlertTriangle, Trash2, Search } from 'lucide-react';
 import { useBookbound } from '../store/store';
 import type { Book, BookStatus, CopyCondition, ShelfLocation, SpiceLevel, Trope } from '../lib/model';
-import { shareAddBook, shareUpdateBook, shareAddCopy, shareDeleteBook } from '../lib/shared';
+import { shareAddBook, shareUpdateBook, shareDeleteBook, shareAddCopy, getSharedLocations } from '../lib/shared';
 import { TROPES, SPICE_LEVELS, BOOK_STATUSES, BOOK_STATUS_LABEL, CONTENT_WARNINGS } from '../lib/model';
 import { isValidISBN13, isISBN10 } from '../lib/isbn';
 import { lookupISBN } from '../lib/lookup';
@@ -82,9 +82,12 @@ interface BookFormSheetProps {
   remoteOwnerId?: string;
   /** Locations in the remote library — for the "add to shelf" picker. */
   remoteLocations?: ShelfLocation[];
+  /** When set — the new-book form shows a picker to choose WHICH library to
+   * add to ("My library" + each shared Librarian library). */
+  addTargets?: { ownerId: string; label: string }[];
 }
 
-export default function BookFormSheet({ open, onClose, book, remoteOwnerId, remoteLocations }: BookFormSheetProps) {
+export default function BookFormSheet({ open, onClose, book, remoteOwnerId, remoteLocations, addTargets }: BookFormSheetProps) {
   const addBook = useBookbound((s) => s.addBook);
   const updateBook = useBookbound((s) => s.updateBook);
   const deleteBook = useBookbound((s) => s.deleteBook);
@@ -95,7 +98,37 @@ export default function BookFormSheet({ open, onClose, book, remoteOwnerId, remo
   const [copyCondition, setCopyCondition] = useState<CopyCondition>('good');
   const [submitting, setSubmitting] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const activeLocations = useMemo(() => activeLocationsFor(remoteLocations, locations), [remoteLocations, locations]);
+  // Library picker — the new-book form lets the owner choose WHICH library
+  // to add to. Selecting a shared library fetches that library's shelves.
+  const [selectedTarget, setSelectedTarget] = useState<string>(remoteOwnerId ?? 'local');
+  const [pickerLocations, setPickerLocations] = useState<ShelfLocation[] | undefined>(remoteLocations);
+  const [pickerBusy, setPickerBusy] = useState(false);
+  const [pickerError, setPickerError] = useState<string | null>(null);
+
+  const effectiveOwnerId = book === null && addTargets ? (selectedTarget === 'local' ? undefined : selectedTarget) : remoteOwnerId;
+  const effectiveLocations = book === null && addTargets ? (selectedTarget === 'local' ? undefined : pickerLocations) : remoteLocations;
+
+  const chooseTarget = async (ownerId: string) => {
+    setSelectedTarget(ownerId);
+    setPickerError(null);
+    setShelfId('');
+    if (ownerId === 'local') {
+      setPickerLocations(undefined);
+      return;
+    }
+    setPickerBusy(true);
+    try {
+      const locs = await getSharedLocations(ownerId);
+      setPickerLocations(locs);
+    } catch (err) {
+      setPickerError(err instanceof Error ? err.message : String(err));
+      setPickerLocations(undefined);
+    } finally {
+      setPickerBusy(false);
+    }
+  };
+
+  const activeLocations = useMemo(() => activeLocationsFor(effectiveLocations, locations), [effectiveLocations, locations]);
   const [scanning, setScanning] = useState(false);
   const [isbnError, setIsbnError] = useState<string | null>(null);
   const [lookupNote, setLookupNote] = useState<string | null>(null);
@@ -214,14 +247,14 @@ export default function BookFormSheet({ open, onClose, book, remoteOwnerId, remo
     };
 
     // Distant library — writes go through the shared adapter.
-    if (remoteOwnerId) {
+    if (effectiveOwnerId) {
       const bookId = book?.id ?? newId('bk');
       try {
         if (book) {
-          const r = await shareUpdateBook(remoteOwnerId, book.id, common);
+          const r = await shareUpdateBook(effectiveOwnerId, book.id, common);
           if (!r.ok) { setSaveError(r.error ?? 'Could not save the book.'); return; }
         } else {
-          const r = await shareAddBook(remoteOwnerId, {
+          const r = await shareAddBook(effectiveOwnerId, {
             ...common,
             id: bookId,
             createdAt: new Date().toISOString(),
@@ -231,7 +264,7 @@ export default function BookFormSheet({ open, onClose, book, remoteOwnerId, remo
           });
           if (!r.ok) { setSaveError(r.error ?? 'Could not add the book.'); return; }
           if (shelfId) {
-            const rCopy = await shareAddCopy(remoteOwnerId, {
+            const rCopy = await shareAddCopy(effectiveOwnerId, {
               id: newId('cp'),
               bookId,
               locationId: shelfId,
@@ -287,6 +320,37 @@ export default function BookFormSheet({ open, onClose, book, remoteOwnerId, remo
           submit();
         }}
       >
+        {/* library picker — new books on a shared library */}
+        {book === null && addTargets && (
+          <div className="rounded-2xl border border-caramel/50 bg-caramel/5 p-3">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-ink-soft">Add to</p>
+            <div className="grid grid-cols-1 gap-1.5">
+              <button
+                type="button"
+                onClick={() => void chooseTarget('local')}
+                aria-pressed={selectedTarget === 'local'}
+                className={`flex h-11 items-center justify-between gap-2 rounded-xl border px-3 text-sm font-semibold transition-colors ${selectedTarget === 'local' ? 'border-mocha bg-mocha text-cream' : 'border-line bg-surface text-ink hover:bg-ink/5'}`}
+              >
+                My library
+              </button>
+              {addTargets.map((t) => (
+                <button
+                  key={t.ownerId}
+                  type="button"
+                  onClick={() => void chooseTarget(t.ownerId)}
+                  aria-pressed={selectedTarget === t.ownerId}
+                  disabled={pickerBusy && selectedTarget === t.ownerId}
+                  className={`flex h-11 items-center justify-between gap-2 rounded-xl border px-3 text-sm font-semibold transition-colors disabled:opacity-50 ${selectedTarget === t.ownerId ? 'border-mocha bg-mocha text-cream' : 'border-line bg-surface text-ink hover:bg-ink/5'}`}
+                >
+                  <span className="truncate">{t.label}</span>
+                  {selectedTarget === t.ownerId && pickerBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                </button>
+              ))}
+            </div>
+            {pickerError && <p className="mt-2 text-xs font-medium text-danger" role="alert">{pickerError}</p>}
+          </div>
+        )}
+
         {/* cover + title row */}
         <div className="flex items-start gap-4">
           {form.coverImage ? (
@@ -627,12 +691,12 @@ export default function BookFormSheet({ open, onClose, book, remoteOwnerId, remo
               type="button"
               disabled={submitting}
               onClick={async () => {
-                if (!window.confirm(remoteOwnerId ? 'Delete this book from the shared library? Its physical copies go with it.' : 'Delete this book? It also removes its physical copies.')) return;
+                if (!window.confirm(effectiveOwnerId ? 'Delete this book from the shared library? Its physical copies go with it.' : 'Delete this book? It also removes its physical copies.')) return;
                 setSubmitting(true);
                 setSaveError(null);
                 try {
-                  if (remoteOwnerId) {
-                    const r = await shareDeleteBook(remoteOwnerId, book.id);
+                  if (effectiveOwnerId) {
+                    const r = await shareDeleteBook(effectiveOwnerId, book.id);
                     if (!r.ok) { setSaveError(r.error ?? 'Could not delete the book.'); return; }
                   } else {
                     deleteBook(book.id);

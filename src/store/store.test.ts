@@ -191,3 +191,15 @@ describe('store — profile', () => {
     expect(useBookbound.getState().settings.profile).toBeUndefined();
   });
 });
+
+describe('store — shareBy', () => {
+  it('sets a valid shareBy', () => {
+    useBookbound.getState().setShareBy('handle');
+    expect(useBookbound.getState().settings.shareBy).toBe('handle');
+  });
+
+  it('falls back to fullName for invalid values', () => {
+    useBookbound.getState().setShareBy('unknown' as never);
+    expect(useBookbound.getState().settings.shareBy).toBe('fullName');
+  });
+});
