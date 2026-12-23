@@ -46,6 +46,9 @@ resource "google_firestore_database" "default" {
   app_engine_integration_mode      = "DISABLED"
   delete_protection_state          = "DELETE_PROTECTION_ENABLED"
   deletion_policy                  = "ABORT"
+
+  # Firestore creation requires the API to be enabled first.
+  depends_on = [google_project_service.firestore]
 }
 
 # App Check enforcement for Firestore and Auth (Identity Toolkit).
