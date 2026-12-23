@@ -132,3 +132,45 @@ describe('store — maintenance', () => {
     expect(result.ok).toBe(false);
   });
 });
+
+describe('store — discovery pool', () => {
+  it('addBookFromDiscover saves a book and dismisses the card', () => {
+    const poolBefore = useBookbound.getState().discoverPool;
+    const dismissedBefore = useBookbound.getState().dismissed;
+    const card = poolBefore[0];
+    const bookId = useBookbound.getState().addBookFromDiscover(card.id);
+    expect(bookId).toBeTruthy();
+    const s = useBookbound.getState();
+    expect(s.books.find((b) => b.id === bookId)?.title).toBe(card.title);
+    expect(s.dismissed).toContain(card.id);
+    expect(s.dismissed.length).toBe(dismissedBefore.length + 1);
+  });
+
+  it('addBookFromDiscover is idempotent for books already in the library (no duplicate)', () => {
+    const card = useBookbound.getState().discoverPool[0];
+    useBookbound.getState().addBookFromDiscover(card.id);
+    const booksAfterFirst = useBookbound.getState().books.length;
+    const result2 = useBookbound.getState().addBookFromDiscover(card.id);
+    expect(result2).toBeNull(); // no second book created
+    expect(useBookbound.getState().books.length).toBe(booksAfterFirst);
+  });
+
+  it('dismissCard persists dismissed ids without adding a book', () => {
+    const card = useBookbound.getState().discoverPool[1];
+    const booksBefore = useBookbound.getState().books.length;
+    useBookbound.getState().dismissCard(card.id);
+    const s = useBookbound.getState();
+    expect(s.dismissed).toContain(card.id);
+    expect(s.books.length).toBe(booksBefore);
+  });
+
+  it('resetDiscoverPool restores the original pool and clears dismissed', () => {
+    const card = useBookbound.getState().discoverPool[0];
+    useBookbound.getState().dismissCard(card.id);
+    expect(useBookbound.getState().dismissed).toContain(card.id);
+    useBookbound.getState().resetDiscoverPool();
+    const s = useBookbound.getState();
+    expect(s.dismissed).toHaveLength(0);
+    expect(s.discoverPool.length).toBeGreaterThan(0);
+  });
+});
