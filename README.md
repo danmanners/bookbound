@@ -49,16 +49,16 @@ docs/         spec, terrakube setup
 ## Features
 
 - **Library tracking** — shelves, ratings, 5-star review, reading progress, goals, streaks, archive.org ISBN lookup (13→10 conversion), barcode scanning — with an optional **compressed cover image** per book (Open Library covers, canvas-compressed ≤ ~150KB, stored with the book, works offline).
-- **Romance discovery** — spice-flame ratings, trope tags, swipe deck, pairing suggestions. The demo deck is guest-only; a signed-in account never shows seed cards. (The app's own nginx reverse-proxies `/api/books` to the internal `bookbound-books` service — see below — so a real Google Books-backed deck can replace the demo card later. Not wired yet.)
+- **Romance discovery** — spice-flame ratings, trope tags, swipe deck, pairing suggestions. The demo deck is guest-only; a signed-in account never shows seed cards. (The app's own nginx reverse-proxies `/api/books` to the internal `bookbound-worker` service — see below — so a real Google Books-backed deck can replace the demo card later. Not wired yet.)
 - **Physical library** — locations with capacity, conditions, checkout/return with overdue alerts.
 - **Sync** — Firestore-first, offline-first (localStorage cache), profile-per-user, App Check enforced.
 - **Accounts** — email/password auth (or Google SSO, M9). Delete your account from Settings (typed-email confirm; wipes Firestore + local state + the auth user).
 
-## Internal books proxy (`bookbound-books`)
+## Internal books proxy (`bookbound-worker`)
 
 `services/books-proxy/` is a small Bun service (no dependencies, non-root) that owns the Google Books API key. The app's nginx proxies `/api/books` to it (same-origin, no CORS, no key in the client bundle) — the internal service is `ClusterIP`-only with no route of its own. It returns `{ query, total, items: [{ title, author, year, isbn, coverUrl, description }] }` (max 20) and fails honestly (400/502/503) rather than serving fake success.
 
-Deployment lives in `home-enterprise-labops` (`kubernetes/services/bookbound-books/` + `kubernetes/applications/bookbound-books.yaml`) — ESO renders the key from OpenBao (`secret/dan/bookbound/books-api-key`) into a secret the deployment env-mounts. The service is **not wired into the UI yet**; it exists so real discovery can replace the demo deck without putting a key in the browser.
+Deployment lives in `home-enterprise-labops` as the `worker` controller of the **single** `bookbound` ArgoCD app (`kubernetes/services/bookbound/`): one app renders the public SPA + this internal proxy. The worker is named `bookbound-worker` (the internal service) and `bookbound-worker` (the deployment) — no separate Argo application. ESO renders the key from OpenBao (`secret/dan/bookbound/books-api-key`) into the `books-api-key` secret, which the worker env-mounts as `GOOGLE_BOOKS_API_KEY`. The service is **not wired into the UI yet**; it exists so real discovery can replace the demo deck without putting a key in the browser.
 
 ## Container (M6)
 
