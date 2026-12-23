@@ -1,0 +1,448 @@
+import { useCallback, useMemo, useState } from 'react';
+import { Flame, ScanLine, Loader2, AlertTriangle, Trash2 } from 'lucide-react';
+import { useBookbound } from '../store/store';
+import type { Book, BookStatus, SpiceLevel, Trope } from '../lib/model';
+import { TROPES, SPICE_LEVELS, BOOK_STATUSES, BOOK_STATUS_LABEL, CONTENT_WARNINGS } from '../lib/model';
+import { isValidISBN13 } from '../lib/isbn';
+import { lookupISBN } from '../lib/lookup';
+import Sheet from './Sheet';
+import ScanBarcodeSheet from './ScanBarcodeSheet';
+import RatingStars from './RatingStars';
+import Cover from './Cover';
+
+const PALETTES = ['coal', 'forest', 'wine', 'sunset', 'ocean', 'plum', 'amber', 'sage'] as const;
+
+function hashInitials(title: string): string {
+  const words = title.trim().split(/\s+/).filter(Boolean);
+  return (words.slice(0, 2).map((w) => w[0]).join('') || 'BB').toUpperCase();
+}
+
+function paletteFor(title: string): string {
+  let h = 0;
+  for (let i = 0; i < title.length; i++) h = (h * 31 + title.charCodeAt(i)) | 0;
+  return PALETTES[Math.abs(h) % PALETTES.length];
+}
+
+function coverFor(title: string): Book['cover'] {
+  return { palette: paletteFor(title), ornament: ['wave', 'leaf', 'star', 'dots', 'band', 'ring'][Math.abs([...title].reduce((a, c) => a + c.charCodeAt(0), 0)) % 6] as Book['cover']['ornament'], initials: hashInitials(title) };
+}
+
+interface FormState {
+  title: string;
+  author: string;
+  genre: string;
+  year: string;
+  pages: string;
+  tropes: Trope[];
+  spice: SpiceLevel | null;
+  contentWarnings: string[];
+  status: BookStatus;
+  rating: number | null;
+  review: string;
+  notes: string;
+  isbn: string;
+  progress: number;
+}
+
+function toFormState(book: Book | null): FormState {
+  if (!book) {
+    return {
+      title: '', author: '', genre: 'Romance', year: String(new Date().getFullYear()),
+      pages: '', tropes: [], spice: null, contentWarnings: [], status: 'want',
+      rating: null, review: '', notes: '', isbn: '', progress: 0
+    };
+  }
+  return {
+    title: book.title, author: book.author, genre: book.genre,
+    year: String(book.year), pages: book.pages ? String(book.pages) : '',
+    tropes: [...book.tropes] as Trope[], spice: book.spice,
+    contentWarnings: [...book.contentWarnings], status: book.status,
+    rating: book.rating, review: book.review, notes: book.notes,
+    isbn: book.isbn ?? '', progress: book.progress
+  };
+}
+
+interface BookFormSheetProps {
+  open: boolean;
+  onClose: () => void;
+  book: Book | null; // null = new book
+}
+
+export default function BookFormSheet({ open, onClose, book }: BookFormSheetProps) {
+  const addBook = useBookbound((s) => s.addBook);
+  const updateBook = useBookbound((s) => s.updateBook);
+  const deleteBook = useBookbound((s) => s.deleteBook);
+  const [form, setForm] = useState<FormState>(() => toFormState(book));
+  const [scanning, setScanning] = useState(false);
+  const [isbnError, setIsbnError] = useState<string | null>(null);
+  const [lookupNote, setLookupNote] = useState<string | null>(null);
+  const [lookupBusy, setLookupBusy] = useState(false);
+
+  const toggleTrope = (t: Trope) =>
+    setForm((f) => ({
+      ...f,
+      tropes: f.tropes.includes(t) ? f.tropes.filter((x) => x !== t) : [...f.tropes, t]
+    }));
+
+  const toggleWarning = (w: string) =>
+    setForm((f) => ({
+      ...f,
+      contentWarnings: f.contentWarnings.includes(w) ? f.contentWarnings.filter((x) => x !== w) : [...f.contentWarnings, w]
+    }));
+
+  const setField = <K extends keyof FormState>(key: K, value: FormState[K]) =>
+    setForm((f) => ({ ...f, [key]: value }));
+
+  const handleScanned = useCallback(async (isbn: string) => {
+    setScanning(false);
+    setForm((f) => ({ ...f, isbn }));
+    setLookupNote(null);
+
+    if (!isValidISBN13(isbn)) {
+      setIsbnError('This ISBN checksum is invalid — double-check the barcode or type it manually.');
+      return;
+    }
+    setIsbnError(null);
+    setLookupBusy(true);
+    try {
+      const meta = await lookupISBN(isbn);
+      if (meta) {
+        setForm((f) => ({
+          ...f,
+          title: f.title || meta.title,
+          author: f.author || meta.author,
+          year: f.year || String(meta.year ?? f.year),
+          isbn: meta.isbn
+        }));
+        setLookupNote(`Found: ${meta.title}${meta.author ? ` — ${meta.author}` : ''}`);
+      } else {
+        setLookupNote('Could not find metadata — the title/author are left for you to fill in.');
+      }
+    } catch {
+      setLookupNote('Could not find metadata — the title/author are left for you to fill in.');
+    } finally {
+      setLookupBusy(false);
+    }
+  }, []);
+
+  const canSave = form.title.trim().length > 0 && (!form.isbn || isValidISBN13(form.isbn));
+  const fullCover = useMemo(() => coverFor(form.title || 'Book'), [form.title]);
+
+  const submit = () => {
+    if (!canSave) return;
+    const year = Number(form.year);
+    const pages = Number(form.pages);
+    const common = {
+      title: form.title.trim(),
+      author: form.author.trim(),
+      genre: form.genre.trim() || 'Uncategorized',
+      year: Number.isFinite(year) && year > 0 ? year : new Date().getFullYear(),
+      pages: Number.isFinite(pages) && pages > 0 ? pages : 0,
+      tropes: form.tropes,
+      status: form.status,
+      rating: form.rating,
+      review: form.review,
+      notes: form.notes,
+      progress: form.progress,
+      spice: form.spice,
+      contentWarnings: form.contentWarnings,
+      isbn: form.isbn && isValidISBN13(form.isbn) ? form.isbn.replace(/[^0-9X]/gi, '').toUpperCase() : null,
+      cover: book?.cover ?? fullCover
+    };
+    if (book) {
+      updateBook(book.id, common);
+    } else {
+      addBook({
+        ...common,
+        startedAt: form.status === 'reading' ? new Date().toISOString() : null,
+        finishedAt: null,
+        timesRead: 0
+      });
+    }
+    onClose();
+  };
+
+  return (
+    <Sheet open={open} onClose={onClose} title={book ? 'Edit book' : 'Add a book'} tall>
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        {/* cover + title row */}
+        <div className="flex items-start gap-4">
+          <Cover spec={book?.cover ?? fullCover} size={88} />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <label className="text-sm">
+              <span className="mb-1 block text-xs font-semibold tracking-wide text-ink-soft uppercase">Title *</span>
+              <input
+                value={form.title}
+                onChange={(e) => setField('title', e.target.value)}
+                placeholder="The Honey Jar"
+                className="w-full rounded-xl border border-line bg-raised px-3 py-2.5 text-base font-semibold text-ink focus:border-caramel"
+                required
+              />
+            </label>
+            <label className="text-sm">
+              <span className="mb-1 block text-xs font-semibold tracking-wide text-ink-soft uppercase">Author</span>
+              <input
+                value={form.author}
+                onChange={(e) => setField('author', e.target.value)}
+                placeholder="Author name"
+                className="w-full rounded-xl border border-line bg-raised px-3 py-2.5 text-sm text-ink focus:border-caramel"
+              />
+            </label>
+          </div>
+        </div>
+
+        {/* genre / year / pages */}
+        <div className="grid grid-cols-3 gap-2">
+          <label className="text-xs">
+            <span className="mb-1 block font-semibold text-ink-soft">Genre</span>
+            <input
+              value={form.genre}
+              onChange={(e) => setField('genre', e.target.value)}
+              placeholder="Romance"
+              className="w-full rounded-xl border border-line bg-raised px-2.5 py-2 text-sm text-ink focus:border-caramel"
+            />
+          </label>
+          <label className="text-xs">
+            <span className="mb-1 block font-semibold text-ink-soft">Year</span>
+            <input
+              value={form.year}
+              onChange={(e) => setField('year', e.target.value.replace(/[^0-9]/g, '').slice(0, 4))}
+              inputMode="numeric"
+              className="w-full rounded-xl border border-line bg-raised px-2.5 py-2 text-sm text-ink focus:border-caramel"
+            />
+          </label>
+          <label className="text-xs">
+            <span className="mb-1 block font-semibold text-ink-soft">Pages</span>
+            <input
+              value={form.pages}
+              onChange={(e) => setField('pages', e.target.value.replace(/[^0-9]/g, '').slice(0, 5))}
+              inputMode="numeric"
+              className="w-full rounded-xl border border-line bg-raised px-2.5 py-2 text-sm text-ink focus:border-caramel"
+            />
+          </label>
+        </div>
+
+        {/* isbn */}
+        <div className="rounded-xl border border-line bg-raised/60 p-3">
+          <div className="flex items-end gap-2">
+            <label className="flex-1 text-xs">
+              <span className="mb-1 block font-semibold text-ink-soft">ISBN-13</span>
+              <input
+                value={form.isbn}
+                onChange={(e) => {
+                  setField('isbn', e.target.value);
+                  setIsbnError(null);
+                }}
+                placeholder="978…"
+                inputMode="numeric"
+                className="w-full rounded-xl border border-line bg-surface px-2.5 py-2 text-sm tracking-wide text-ink focus:border-caramel"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => setScanning(true)}
+              className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:border-caramel hover:text-caramel"
+            >
+              <ScanLine className="h-4 w-4" /> Scan
+            </button>
+          </div>
+          {isbnError ? (
+            <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-danger">
+              <AlertTriangle className="h-3.5 w-3.5" /> {isbnError}
+            </p>
+          ) : null}
+          {lookupBusy ? (
+            <p className="mt-2 flex items-center gap-2 text-xs font-medium text-caramel">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Looking up metadata…
+            </p>
+          ) : lookupNote ? (
+            <p className="mt-2 text-xs font-medium text-sage">{lookupNote}</p>
+          ) : null}
+        </div>
+
+        {/* status segmented */}
+        <fieldset>
+          <legend className="mb-1.5 text-xs font-semibold tracking-wide text-ink-soft uppercase">Status</legend>
+          <div className="grid grid-cols-4 gap-1 rounded-xl border border-line bg-surface p-1">
+            {BOOK_STATUSES.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setField('status', s)}
+                className={`h-10 rounded-lg text-[11px] font-semibold transition-all ${
+                  form.status === s ? 'bg-mocha text-cream shadow-sm' : 'text-ink-soft hover:bg-ink/5'
+                }`}
+                aria-pressed={form.status === s}
+              >
+                {BOOK_STATUS_LABEL[s]}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        {/* rating */}
+        <div className="flex items-center justify-between rounded-xl border border-line bg-raised/60 px-3 py-2">
+          <span className="text-xs font-semibold text-ink-soft uppercase tracking-wide">Rating</span>
+          <RatingStars value={form.rating} onChange={(v) => setField('rating', v)} />
+        </div>
+
+        {/* spice picker (romance) */}
+        <fieldset>
+          <legend className="mb-1.5 text-xs font-semibold tracking-wide text-ink-soft uppercase">
+            Spice <span className="font-normal normal-case text-ink-soft/80">(romance only)</span>
+          </legend>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setField('spice', null)}
+              className={`rounded-full px-2.5 py-1.5 text-xs font-semibold transition-all ${
+                form.spice === null ? 'bg-mocha text-cream shadow-sm' : 'border border-line bg-surface text-ink-soft hover:bg-ink/5'
+              }`}
+              aria-pressed={form.spice === null}
+            >
+              Not romance
+            </button>
+            {SPICE_LEVELS.map((lvl) => (
+              <button
+                key={lvl}
+                type="button"
+                onClick={() => setField('spice', lvl)}
+                title={`${lvl}/5`}
+                aria-pressed={form.spice === lvl}
+                aria-label={`Spice level ${lvl} of 5`}
+                className={`flex h-10 items-center gap-1 rounded-full border px-2.5 transition-all ${
+                  form.spice === lvl
+                    ? 'border-flame bg-flame/15 text-flame shadow-sm'
+                    : 'border-line bg-surface text-ink-soft hover:border-flame/40'
+                }`}
+              >
+                <Flame className={`h-3.5 w-3.5 ${form.spice === lvl ? 'fill-flame' : ''}`} color={form.spice === lvl ? 'var(--color-flame)' : 'currentColor'} />
+                <span className="text-xs font-semibold">{lvl}</span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        {/* tropes */}
+        <fieldset>
+          <legend className="mb-1.5 text-xs font-semibold tracking-wide text-ink-soft uppercase">Tropes</legend>
+          <div className="flex flex-wrap gap-1.5">
+            {TROPES.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => toggleTrope(t)}
+                aria-pressed={form.tropes.includes(t)}
+                className={`rounded-full px-2.5 py-1.5 text-xs font-medium transition-all ${
+                  form.tropes.includes(t) ? 'bg-caramel text-cream shadow-sm' : 'border border-line bg-surface text-ink-soft hover:bg-ink/5'
+                }`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        {/* content warnings */}
+        <fieldset>
+          <legend className="mb-1.5 text-xs font-semibold tracking-wide text-ink-soft uppercase">Content warnings</legend>
+          <div className="flex flex-wrap gap-1.5">
+            {CONTENT_WARNINGS.map((w) => (
+              <button
+                key={w}
+                type="button"
+                onClick={() => toggleWarning(w)}
+                aria-pressed={form.contentWarnings.includes(w)}
+                className={`rounded-full px-2.5 py-1.5 text-xs font-medium transition-all ${
+                  form.contentWarnings.includes(w) ? 'bg-plum text-cream shadow-sm' : 'border border-line bg-surface text-ink-soft hover:bg-ink/5'
+                }`}
+              >
+                {w}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        {/* progress (if reading) */}
+        {form.status === 'reading' && (
+          <label className="text-xs">
+            <span className="mb-1 flex justify-between font-semibold text-ink-soft">
+              Progress <span className="text-caramel">{Math.round(form.progress * 100)}%</span>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={form.progress}
+              onChange={(e) => setField('progress', Number(e.target.value))}
+              className="h-2 w-full cursor-pointer appearance-none rounded-full bg-ink/10 accent-caramel"
+            />
+          </label>
+        )}
+
+        {/* review & notes */}
+        <label className="text-xs">
+          <span className="mb-1 block font-semibold text-ink-soft">Review</span>
+          <textarea
+            value={form.review}
+            onChange={(e) => setField('review', e.target.value)}
+            rows={2}
+            placeholder="What did you make of it?"
+            className="w-full resize-y rounded-xl border border-line bg-raised px-3 py-2.5 text-sm text-ink focus:border-caramel"
+          />
+        </label>
+        <label className="text-xs">
+          <span className="mb-1 block font-semibold text-ink-soft">Notes</span>
+          <textarea
+            value={form.notes}
+            onChange={(e) => setField('notes', e.target.value)}
+            rows={2}
+            placeholder="Marginalia, reminders…"
+            className="w-full resize-y rounded-xl border border-line bg-raised px-3 py-2.5 text-sm text-ink focus:border-caramel"
+          />
+        </label>
+
+        {/* actions */}
+        <div className="sticky bottom-0 -mx-4 flex items-center gap-2 border-t border-line bg-surface/95 px-4 pt-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur">
+          {book ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm('Delete this book? It also removes its physical copies.')) {
+                  deleteBook(book.id);
+                  onClose();
+                }
+              }}
+              className="flex h-11 items-center gap-2 rounded-xl border border-danger/30 px-4 text-sm font-semibold text-danger transition-colors hover:bg-danger/10"
+            >
+              <Trash2 className="h-4 w-4" /> Delete
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-11 rounded-xl border border-line px-4 text-sm font-semibold text-ink-soft hover:bg-ink/5"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={!canSave}
+            className="h-11 flex-1 rounded-xl bg-mocha text-sm font-semibold tracking-wide text-cream shadow-card transition-all hover:bg-mocha-deep disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {book ? 'Save changes' : 'Add to library'}
+          </button>
+        </div>
+      </form>
+
+      <ScanBarcodeSheet open={scanning} onClose={() => setScanning(false)} onDecoded={handleScanned} />
+    </Sheet>
+  );
+}

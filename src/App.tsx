@@ -5,6 +5,7 @@
 import { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Shell from './components/Shell';
+import ScrollToTop from './components/ScrollToTop';
 
 const Home = lazy(() => import('./screens/Home'));
 const Library = lazy(() => import('./screens/Library'));
@@ -28,6 +29,7 @@ function LoadingScreen() {
 export default function App() {
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <Shell>
         <Suspense fallback={<LoadingScreen />}>
           <Routes>

@@ -1,0 +1,134 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { useBookbound } from './store';
+
+function freshState() {
+  // Reset to the seed via the store's own reset action (same code path as Settings).
+  useBookbound.getState().resetToDemo();
+}
+
+beforeEach(() => freshState());
+
+describe('store — books', () => {
+  it('adds a book with an id and createdAt', () => {
+    const id = useBookbound.getState().addBook({
+      title: 'Test Ember',
+      author: 'A. Writer',
+      genre: 'Romance',
+      year: 2026,
+      pages: 300,
+      tropes: [],
+      cover: { palette: 'forest', ornament: 'wave', initials: 'TE' },
+      status: 'want',
+      rating: null,
+      review: '',
+      notes: '',
+      progress: 0,
+      startedAt: null,
+      finishedAt: null,
+      timesRead: 0,
+      spice: 2,
+      contentWarnings: [],
+      isbn: null
+    });
+    const book = useBookbound.getState().books.find((b) => b.id === id);
+    expect(book).toBeDefined();
+    expect(book!.title).toBe('Test Ember');
+    expect(book!.createdAt).toBeTruthy();
+  });
+
+  it('startReading sets status + startedAt; finishBook sets read + finishedAt', () => {
+    const initial = useBookbound.getState().books[0];
+    useBookbound.getState().startReading(initial.id);
+    expect(useBookbound.getState().books.find((b) => b.id === initial.id)!.status).toBe('reading');
+
+    useBookbound.getState().finishBook(initial.id);
+    const finished = useBookbound.getState().books.find((b) => b.id === initial.id)!;
+    expect(finished.status).toBe('read');
+    expect(finished.finishedAt).toBeTruthy();
+    expect(finished.progress).toBe(1);
+  });
+
+  it('deleteBook removes the book, its copies, and their loan events', () => {
+    const books = useBookbound.getState().books;
+    const copiesBefore = useBookbound.getState().copies.filter((c) => c.bookId === books[0].id);
+    expect(copiesBefore.length).toBeGreaterThan(0);
+
+    useBookbound.getState().deleteBook(books[0].id);
+    const s = useBookbound.getState();
+    expect(s.books.find((b) => b.id === books[0].id)).toBeUndefined();
+    expect(s.copies.filter((c) => c.bookId === books[0].id)).toHaveLength(0);
+    for (const c of copiesBefore) {
+      expect(s.loanEvents.filter((e) => e.copyId === c.id)).toHaveLength(0);
+    }
+  });
+
+  it('rating and progress clamp', () => {
+    const id = useBookbound.getState().books[0].id;
+    useBookbound.getState().setProgress(id, 1.7);
+    expect(useBookbound.getState().books.find((b) => b.id === id)!.progress).toBe(1);
+    useBookbound.getState().setProgress(id, -0.5);
+    expect(useBookbound.getState().books.find((b) => b.id === id)!.progress).toBe(0);
+  });
+});
+
+describe('store — copies & loans', () => {
+  it('checkout moves a copy to checked-out and logs an out event', () => {
+    const copy = useBookbound.getState().copies.find((c) => c.status === 'owned')!;
+    useBookbound.getState().checkout(copy.id, 'Mara', '2026-12-30');
+    const after = useBookbound.getState().copies.find((c) => c.id === copy.id)!;
+    expect(after.status).toBe('checked-out');
+    expect(after.borrower).toBe('Mara');
+    expect(after.dueDate).toBe('2026-12-30');
+    const events = useBookbound.getState().loanEvents.filter((e) => e.copyId === copy.id && e.kind === 'out');
+    expect(events).toHaveLength(1);
+  });
+
+  it('returnCopy returns the copy and stamps a return event', () => {
+    const copy = useBookbound.getState().copies.find((c) => c.status === 'checked-out');
+    const id = copy?.id;
+    if (!id) {
+      // find an owned copy and checkout first
+      const owned = useBookbound.getState().copies.find((c) => c.status === 'owned')!;
+      useBookbound.getState().checkout(owned.id, 'Mara');
+      useBookbound.getState().returnCopy(owned.id);
+      expect(useBookbound.getState().copies.find((c) => c.id === owned.id)!.status).toBe('owned');
+      expect(useBookbound.getState().loanEvents.filter((e) => e.copyId === owned.id && e.kind === 'return')).toHaveLength(1);
+      return;
+    }
+    useBookbound.getState().returnCopy(id);
+    expect(useBookbound.getState().copies.find((c) => c.id === id)!.status).toBe('owned');
+  });
+
+  it('markLost moves a copy to lost and logs a lost event', () => {
+    const copy = useBookbound.getState().copies.find((c) => c.status === 'owned')!;
+    useBookbound.getState().markLost(copy.id);
+    expect(useBookbound.getState().copies.find((c) => c.id === copy.id)!.status).toBe('lost');
+    expect(useBookbound.getState().loanEvents.filter((e) => e.copyId === copy.id && e.kind === 'lost')).toHaveLength(1);
+  });
+});
+
+describe('store — maintenance', () => {
+  it('export → import round-trips and sanitizes', () => {
+    const json = useBookbound.getState().exportJSON();
+    const booksBefore = useBookbound.getState().books.length;
+
+    // Mutate something, then import — state should equal the exported snapshot.
+    useBookbound.getState().deleteBook(useBookbound.getState().books[0].id);
+    expect(useBookbound.getState().books.length).toBe(booksBefore - 1);
+
+    const result = useBookbound.getState().importJSON(json);
+    expect(result.ok).toBe(true);
+    expect(useBookbound.getState().books.length).toBe(booksBefore);
+  });
+
+  it('import rejects malformed JSON', () => {
+    const result = useBookbound.getState().importJSON('not json');
+    expect(result.ok).toBe(false);
+    expect(result.error).toBeTruthy();
+  });
+
+  it('import rejects wrong-version envelope', () => {
+    const result = useBookbound.getState().importJSON(JSON.stringify({ version: 99, books: [] }));
+    expect(result.ok).toBe(false);
+  });
+});

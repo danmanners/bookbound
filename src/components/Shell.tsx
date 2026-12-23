@@ -1,4 +1,7 @@
+import { lazy, Suspense } from 'react';
 import { NavLink } from 'react-router-dom';
+
+const AddBookFAB = lazy(() => import('./AddBookFAB'));
 import {
   Home,
   BookOpen,
@@ -138,6 +141,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         <main className="mx-auto w-full max-w-[430px] flex-1 px-4 pt-4 pb-28 lg:max-w-none lg:px-8 lg:pt-6 lg:pb-10">
           {children}
         </main>
+        <Suspense fallback={null}>
+          <AddBookFAB />
+        </Suspense>
 
         {/* Mobile bottom tab bar */}
         <nav
