@@ -1,6 +1,6 @@
 # Build & security — builds the container image from this repo, scans it with
 # Trivy (SARIF → GitHub Security tab), generates an SBOM (GitHub Dependency
-# Graph), and pushes the image to ghcr.io.
+# Graph), and fails the build on fixable CRITICAL/HIGH findings.
 #
 # All GitHub Actions are pinned to full-length commit SHAs (the strongest
 # pinning GitHub Actions supports); the Docker base images are pinned to
@@ -15,7 +15,6 @@ on:
 
 permissions:
   contents: write # required to submit the SBOM to the Dependency Graph
-  packages: write # required to push the image to GHCR
   security-events: write # required to upload SARIF to the Security tab
 
 concurrency:
@@ -23,8 +22,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  REGISTRY: ghcr.io
-  IMAGE: ghcr.io/danmanners/bookbound
+  # Local tag for the loaded image — no push happens here (publishing is a
+  # GitOps step in the labops repo). GITHUB_TOKEN cannot push to the private
+  # ghcr.io package (403); a PAT with write:packages would be needed.
+  IMAGE: bookbound
 
 jobs:
   build-scan-publish:
@@ -42,18 +43,11 @@ jobs:
         with:
           bun-version: "1.5.0"
 
-      - name: Log in to GHCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Build image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          push: false # pushed only after the security gate passes
+          push: false
           load: true
           tags: ${{ env.IMAGE }}:${{ github.sha }}
           cache-from: type=gha
@@ -79,9 +73,6 @@ jobs:
           output: trivy-results.sarif
           ignore-unfixed: true
           scanners: vuln
-        env:
-          TRIVY_USERNAME: ${{ github.actor }}
-          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload SARIF to GitHub Security
         if: always()
@@ -101,9 +92,6 @@ jobs:
           exit-code: 1
           format: table
           scanners: vuln
-        env:
-          TRIVY_USERNAME: ${{ github.actor }}
-          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
 
       # SBOM → GitHub Dependency Graph (requires the Dependency Graph enabled
       # on the repo). Runs even when the gate fails so the SBOM still uploads.
@@ -117,9 +105,6 @@ jobs:
           output: dependency-results.sbom.json
           scanners: vuln
           github-pat: ${{ secrets.GITHUB_TOKEN }}
-        env:
-          TRIVY_USERNAME: ${{ github.actor }}
-          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload SBOM artifact
         if: always()
@@ -128,9 +113,3 @@ jobs:
           name: sbom-${{ github.sha }}
           path: dependency-results.sbom.json
           retention-days: 30
-
-      # Publish only on main and only after the gate passes — a failing gate
-      # blocks the push so unscanned/unfixed images never reach the registry.
-      - name: Push image
-        if: github.ref == 'refs/heads/main'
-        run: docker push ${{ env.IMAGE }}:${{ github.sha }}
