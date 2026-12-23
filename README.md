@@ -1,12 +1,12 @@
 # Bookbound
 
-A cozy bookshop coffee-shop mashup of Goodreads + romance.io + a physical library manager — mobile-first, installable PWA. Three pillars on one collection:
+A cozy bookshop coffee-shop mashup of Goodreads + romance.io + a physical library manager — mobile-first, installable PWA. Three features on one collection:
 
-| Pillar | What it gives you |
+| Feature | What it gives you |
 |---|---|
-| **A — Library tracking** | Shelves, 5-star ratings, reviews & notes, reading progress, goals, streaks, barcode scanning |
-| **B — Romance discovery** | Spice-flame rated (1–5) romance titles, trope tags, a swipe deck, pairing suggestions |
-| **C — Physical library** | Locations with capacity, conditions, checkout/return with overdue alerts |
+| **Library tracking** | Shelves, 5-star ratings, reviews & notes, reading progress, goals, streaks, barcode scanning |
+| **Romance discovery** | Spice-flame rated (1–5) romance titles, trope tags, a swipe deck, pairing suggestions |
+| **Physical library** | Locations with capacity, conditions, checkout/return with overdue alerts |
 
 Design system: parchment-and-espresso — latte cream `#f3e8d7`, roasted mocha `#7c4a2d`, caramel `#9c5e2d`, eucalyptus sage and plum. Fraunces (display) + Inter (body), self-hosted.
 
@@ -118,9 +118,9 @@ GitOps step in the labops repo (edit `values.yaml`), never from CI.
 | Milestone | Status |
 |---|---|
 | M1 — scaffold | ✅ |
-| M2 — Pillar A (library + barcode) | ✅ |
-| M3 — Pillar C (shelves + loans) | ✅ |
-| M4 — Pillar B (discovery + spice) | ✅ |
+| M2 — Library tracking (library + barcode) | ✅ |
+| M3 — Physical library (shelves + loans) | ✅ |
+| M4 — Romance discovery (discovery + spice) | ✅ |
 | M5 — Stats | ✅ |
 | M6 — PWA + container + smoke | ✅ |
 | M7 — QA + final pass | ✅ |

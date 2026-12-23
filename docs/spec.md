@@ -9,11 +9,11 @@
 **Bookbound** is a mobile-first, installable PWA for book management that mashups
 three tools into one app:
 
-| Pillar | Analogy | What it gives you |
+| Feature | Analogy | What it gives you |
 |---|---|---|
-| **A. Library tracking** | Goodreads | Shelves (want to read / reading / read / re-read), 5-star ratings, reviews & notes, reading progress, reading goals, stats, **barcode scanning** for quick cataloging |
-| **B. Romance discovery** | romance.io | Spice-flame rated (1–5), trope-tagged romance novels, a swipe-style deck (right = want-to-read, left = pass), and pairing suggestions — "what else pairs with what you've read" |
-| **C. Physical library** | Shelf manager | Where physical copies live (rooms/shelves with capacity), conditions, checkout/return tracking for borrowers, overdue alerts |
+| **Library tracking** | Goodreads | Shelves (want to read / reading / read / re-read), 5-star ratings, reviews & notes, reading progress, reading goals, stats, **barcode scanning** for quick cataloging |
+| **Romance discovery** | romance.io | Spice-flame rated (1–5), trope-tagged romance novels, a swipe-style deck (right = want-to-read, left = pass), and pairing suggestions — "what else pairs with what you've read" |
+| **Physical library** | Shelf manager | Where physical copies live (rooms/shelves with capacity), conditions, checkout/return tracking for borrowers, overdue alerts |
 
 One app, three lenses on the same collection. Everything is client-side in v1:
 data lives in the browser (localStorage), survives restarts, and syncs nowhere.
@@ -29,7 +29,7 @@ books, tracks what they read, and leans into romance novels. Personal scale
 
 ## 2. Feature spec
 
-### Pillar A — Library tracking
+### Library tracking
 
 - **Book**: title, author, genre, year, page count, tropes (romance), generated
   cover, rating (0–5), status (`want` / `reading` / `read` / `reread`), review,
@@ -57,7 +57,7 @@ books, tracks what they read, and leans into romance novels. Personal scale
   leave the device; nothing is recorded. Note the camera needs a secure
   context — `localhost` in dev, HTTPS via the k8s ingress in production.
 
-### Pillar B — Romance discovery
+### Romance discovery
 
 - **Spice Counter** (romance.io's flame scale, 1–5): every romance-eligible
   title carries a spice rating — the single most useful signal in romance
@@ -92,7 +92,7 @@ books, tracks what they read, and leans into romance novels. Personal scale
 - **Pool state**: seen/passed titles persisted; user adds real titles from any
   screen (Add Book), which removes them from the pool
 
-### Pillar C — Physical library
+### Physical library
 
 - **Locations**: named rooms/shelves with capacity (`Living Room Shelf`,
   `Reading Nook`, `Storage Box`…) — creating/editing/deleting
@@ -314,7 +314,7 @@ Why not heavier options now (recorded as deliberate calls, not oversights):
   MVP path.
 
 Explicit non-goal for v1: accounts, sync, multi-device, a running database —
-the browser is the database. **None of that is needed to ship Pillar A–C;**
+the browser is the database. **None of that is needed to ship the three features;**
 persistence is the one thing that needs a decision and it's in §11.
 
 ## 9. Architecture rules
@@ -501,11 +501,11 @@ in Terrakube's own credential store, never in the repo.
 
 - **M0** this spec — ✓ done
 - **M1** scaffold: bun, Vite 8, Tailwind 4, TS 6, ESLint 10, Vitest, PWA shell, README
-- **M2** Pillar A library: model, seed, Home, Library, Detail, Settings
+- **M2** Library tracking: model, seed, Home, Library, Detail, Settings
   (export/import), **barcode scanning** (scanner sheet, ISBN-13 validation,
   Archive.org metadata prefill)
-- **M3** Pillar C: copies/locations, Shelves, loans (+overdue alerts on Home)
-- **M4** Pillar B: discovery pool, swipe deck, pairing, **Spice Counter**
+- **M3** Physical library: copies/locations, Shelves, loans (+overdue alerts on Home)
+- **M4** Romance discovery: discovery pool, swipe deck, pairing, **Spice Counter**
   (flame scale + filter + badges + spice distribution in stats)
 - **M5** Stats + streak/goals + polish
 - **M6** PWA polish + container build + smoke test (port 8080, `/healthz`)
@@ -538,8 +538,8 @@ in Terrakube's own credential store, never in the repo.
 
 ## 15. Open questions for Dan
 
-1. **Name & scope** — approve "Bookbound" and the 3-pillar mashup, or adjust?
-2. **Pillar priority** — is Library → Physical → Discovery the right build order?
+1. **Name & scope** — approve "Bookbound" and the three-feature mashup, or adjust?
+2. **Priority** — is Library tracking → Physical library → Romance discovery the right build order?
 3. **Seed data** — fictional titles + ~25 demo copies, or do you want to start
    with an empty library?
 4. **Export/import JSON** in the MVP — yes/no? (My call: yes, cheap, backs up the app.)
