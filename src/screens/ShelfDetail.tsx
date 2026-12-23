@@ -170,7 +170,7 @@ export default function ShelfDetail() {
                   className="flex min-w-0 flex-1 items-center gap-3 text-left"
                   aria-label={`Open ${book?.title ?? 'book'}`}
                 >
-                  {book ? <Cover spec={book.cover} size={36} /> : <span className="h-9 w-6" />}
+                  {book ? <Cover spec={book.cover} size={36} image={book.coverImage} /> : <span className="h-9 w-6" />}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-ink">{book?.title ?? 'Unknown book'}</p>
                     <p className="truncate text-xs text-ink-soft">{book?.author} · {COPY_CONDITION_LABEL[c.condition]}</p>

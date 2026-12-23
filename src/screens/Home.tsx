@@ -114,7 +114,7 @@ export default function Home() {
       {current ? (
         <section className="overflow-hidden rounded-3xl border border-line bg-surface shadow-card" aria-label="Currently reading">
           <div className="flex gap-4 p-4">
-            <Cover spec={current.cover} size={104} label={current.title} />
+            <Cover spec={current.cover} size={104} label={current.title} image={current.coverImage} />
             <div className="flex min-w-0 flex-1 flex-col">
               <p className="text-xs font-semibold uppercase tracking-wider text-caramel">Reading now</p>
               <h2 className="mt-0.5 font-display text-lg font-semibold leading-tight text-ink">{current.title}</h2>
@@ -197,7 +197,7 @@ export default function Home() {
                 to={`/library/${b.id}`}
                 className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-2.5 transition-transform hover:scale-[1.01]"
               >
-                <Cover spec={b.cover} size={44} />
+                <Cover spec={b.cover} size={44} image={b.coverImage} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-ink">{b.title}</p>
                   <p className="truncate text-xs text-ink-soft">{b.author}</p>

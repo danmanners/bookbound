@@ -107,7 +107,7 @@ export default function AddCopySheet({ open, onClose, shelfId, shelfName }: AddC
                     onClick={() => setSelectedId(isSel ? null : b.id)}
                     className={`flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors ${onThis ? 'cursor-not-allowed opacity-50' : isSel ? 'bg-caramel/15' : 'hover:bg-ink/5'}`}
                   >
-                    <Cover spec={b.cover} size={32} />
+                    <Cover spec={b.cover} size={32} image={b.coverImage} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-ink">{b.title}</p>
                       <p className="truncate text-xs text-ink-soft">

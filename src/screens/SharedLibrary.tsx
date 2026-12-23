@@ -209,7 +209,7 @@ export default function SharedLibrary() {
           <ul className="flex flex-col gap-2">
             {visibleBooks.map((b) => (
               <li key={b.id} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3">
-                <Cover spec={b.cover} size={56} label={b.title} />
+                <Cover spec={b.cover} size={56} label={b.title} image={b.coverImage} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-display text-base font-semibold text-ink">{b.title}</p>
                   <p className="truncate text-xs text-ink-soft">{b.author}</p>
@@ -247,7 +247,7 @@ export default function SharedLibrary() {
                     const isOut = c.status === 'checked-out';
                     return (
                       <li key={c.id} className="flex items-center gap-3 rounded-xl border border-line bg-raised p-2.5">
-                        {book ? <Cover spec={book.cover} size={40} label={book.title} /> : <span className="h-10 w-[28px] shrink-0 rounded bg-ink/5" />}
+                        {book ? <Cover spec={book.cover} size={40} label={book.title} image={book.coverImage} /> : <span className="h-10 w-[28px] shrink-0 rounded bg-ink/5" />}
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-semibold text-ink">{book?.title ?? 'Unknown book'}</p>
                           <p className="text-[11px] text-ink-soft">

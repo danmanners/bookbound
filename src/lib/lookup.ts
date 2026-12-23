@@ -22,6 +22,8 @@ export interface BookMetadata {
   author: string;
   year: number | null;
   isbn: string;
+  /** First category from the source — null when the source has none. */
+  genre: string | null;
   /** Hotlinkable cover thumbnail — null when the lookup failed entirely. */
   coverUrl: string | null;
 }
@@ -142,6 +144,9 @@ export const archiveOrgProvider: LookupProvider = {
       author: cleanAuthor(doc.creator),
       year: Number.isFinite(year) ? (year as number) : null,
       isbn: isbn13 ?? clean,
+      // archive.org docs carry no reliable category signal — leave the genre
+      // for the user (the Google Books fallback supplies it when archive fails)
+      genre: null,
       coverUrl: coverUrlFor(isbn13 ?? clean)
     };
   }
@@ -163,7 +168,7 @@ export const googleBooksProvider: LookupProvider = {
       });
       if (!res.ok) return null;
       const data = (await res.json()) as {
-        items?: { title?: string; author?: string; year?: number | null }[];
+        items?: { title?: string; author?: string; year?: number | null; genre?: string | null }[];
       };
       const item = data?.items?.[0];
       if (!item?.title) return null;
@@ -172,6 +177,7 @@ export const googleBooksProvider: LookupProvider = {
         author: item.author ?? '',
         year: typeof item.year === 'number' && Number.isFinite(item.year) ? item.year : null,
         isbn: clean,
+        genre: typeof item.genre === 'string' && item.genre.trim().length > 0 ? item.genre : null,
         // Cover stays Open Library — same endpoint as the app everywhere.
         coverUrl: coverUrlFor(clean)
       };

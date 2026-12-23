@@ -301,7 +301,9 @@ are actually persistent" slice, and it is **not in v1**.
 Why not heavier options now (recorded as deliberate calls, not oversights):
 
 - **IndexedDB** — nice-to-have; far overkill for single-user, kilobyte-scale
-  metadata. Generated SVG covers mean no image blobs are stored at all.
+  metadata. Generated SVG covers mean no image blobs are stored by default
+  (a book MAY carry one canvas-compressed cover image, ~150KB, stored with the
+  book — so the classic case stays dependency-free).
 - **SQLite (WASM) / Postgres in k8s** — real query power and no per-request
   pricing, but it puts infra (StatefulSet + PVC + service + migrations) in
   the k8s deploy for a personal-scale collection, and buys nothing Firebase
@@ -323,9 +325,12 @@ persistence is the one thing that needs a decision and it's in §11.
 - Store actions are the only state writers; components never mutate state
   directly
 - Every screen is lazy-loaded; `lib/` is shared (not per-screen)
-- Network calls in v1: **only** the barcode-metadata lookup (Archive.org) when
-  the user scans a book — no telemetry, no accounts, no fonts/CDN; everything
-  else stays local. Post-MVP (M8+), Firebase SDK calls are the one new
+- Network calls in v1: **only** the barcode-metadata lookup when the user
+  scans a book — archive.org first (keyless, no IP quotas), with the internal
+  `bookbound-worker` proxy (Google Books) as a fallback when archive.org has
+  nothing. The lookup fills title/author/year and, when the source supplies
+  it, genre (the first Google Books category — e.g. "Biography & Autobiography").
+  No telemetry, no fonts/CDN; everything else stays local. Post-MVP (M8+), Firebase SDK calls are the one new
   network path, isolated behind a writer interface
 - Secrets: none in v1. No `.env` in the repo (later: Firebase config is
   public-by-design, passed via build-time env on a separate config file —

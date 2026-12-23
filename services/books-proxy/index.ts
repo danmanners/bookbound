@@ -7,7 +7,7 @@
  * Endpoints:
  *   GET /healthz                 → "ok" (liveness/readiness)
  *   GET /api/books?q=<query>&max=<n>
- *       → { query, items: [ { title, author, year, isbn, coverUrl, description } ] }
+ *       → { query, total, items: [ { title, author, year, isbn, coverUrl, description, genre } ] }
  *       → { error: '...' }      → 400/502 with a JSON message
  *
  * Never expose this service publicly (no HTTPRoute, ClusterIP-only).
@@ -18,50 +18,10 @@ const API_KEY = process.env.GOOGLE_BOOKS_API_KEY ?? '';
 const BOOKS_ENDPOINT = 'https://www.googleapis.com/books/v1/volumes';
 const MAX_RESULTS = 20;
 
-interface BookItem {
-  title: string;
-  author: string;
-  year: number | null;
-  isbn: string | null;
-  coverUrl: string | null;
-  description: string | null;
-}
-
-/** Minimal shape of the Google Books volume response we rely on. */
-interface GoogleBooksVolume {
-  volumeInfo?: {
-    title?: string;
-    authors?: string[];
-    publishedDate?: string;
-    industryIdentifiers?: { type?: string; identifier?: string }[];
-    imageLinks?: { thumbnail?: string; smallThumbnail?: string };
-    description?: string;
-  };
-}
+import { normalize, type BookItem, type GoogleBooksVolume } from './normalize';
 
 interface GoogleBooksResponse {
   items?: GoogleBooksVolume[];
-}
-
-function normalize(raw: GoogleBooksVolume): BookItem | null {
-  const v = raw?.volumeInfo;
-  if (!v?.title) return null;
-  const authors = Array.isArray(v.authors) ? v.authors : v.authors ? [v.authors] : [];
-  const author = authors.join(', ') || '';
-  const published = typeof v.publishedDate === 'string' ? v.publishedDate : '';
-  const yearMatch = published.match(/^(\d{4})/);
-  const year = yearMatch ? Number(yearMatch[1]) : null;
-  const isbn =
-    (v.industryIdentifiers ?? []).find((i) => i?.type === 'ISBN_13')?.identifier ??
-    (v.industryIdentifiers ?? []).find((i) => i?.type === 'ISBN_10')?.identifier ??
-    null;
-  // Google Books serves HTTPS thumbnails with a lh4/lh3 suffix — keep the
-  // full URL (the app renders <img> tags; Google's image host is CORS-open
-  // for images and plain <img> doesn't need CORS anyway).
-  let coverUrl = v.imageLinks?.thumbnail ?? v.imageLinks?.smallThumbnail ?? null;
-  if (coverUrl) coverUrl = coverUrl.replace(/^http:\/\//, 'https://');
-  const description = typeof v.description === 'string' && v.description.length > 0 ? v.description : null;
-  return { title: String(v.title), author, year, isbn, coverUrl, description };
 }
 
 function json(body: unknown, init: ResponseInit = {}) {

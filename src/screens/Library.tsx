@@ -138,7 +138,7 @@ export default function Library() {
                 to={`/library/${b.id}`}
                 className="group flex items-center gap-3 rounded-2xl border border-line bg-surface p-2.5 transition-all hover:scale-[1.01] hover:shadow-card focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/40"
               >
-                <Cover spec={b.cover} size={58} label={b.title} />
+                <Cover spec={b.cover} size={58} label={b.title} image={b.coverImage} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[b.status]}`} aria-hidden="true" />

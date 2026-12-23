@@ -7,7 +7,7 @@ FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a904
 WORKDIR /app
 COPY package.json ./
 # No runtime dependencies (Bun stdlib only) — no lockfile needed.
-COPY index.ts ./
+COPY index.ts normalize.ts ./
 
 # ── Serve stage ─────────────────────────────────────────────────────────
 # The service runs as the bun image's non-root user (bun:1000) — no extra
@@ -15,7 +15,7 @@ COPY index.ts ./
 FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 AS serve
 
 WORKDIR /app
-COPY --from=build /app/index.ts ./
+COPY --from=build /app/index.ts /app/normalize.ts ./
 
 ENV PORT=8080
 EXPOSE 8080

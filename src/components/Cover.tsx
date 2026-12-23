@@ -20,6 +20,9 @@ interface CoverProps {
   spec: CoverSpec;
   size?: number; // px height basis (width is proportional)
   label?: string;
+  /** Compressed data URL (≤ ~128KB) — when present, shows the real cover
+   * instead of the generated SVG with initials. */
+  image?: string | null;
 }
 
 function ornament(kind: CoverSpec['ornament'], fg: string, w: number, h: number) {
@@ -53,10 +56,22 @@ function ornament(kind: CoverSpec['ornament'], fg: string, w: number, h: number)
   }
 }
 
-function Cover({ spec, size = 96, label }: CoverProps) {
+function Cover({ spec, size = 96, label, image }: CoverProps) {
   const t = THEMES[spec.palette] ?? THEMES.forest;
   const width = Math.round(size * 0.72);
   const height = size;
+  if (image) {
+    return (
+      <figure
+        role="img"
+        aria-label={label ? `Cover: ${label}` : 'Book cover'}
+        className="shrink-0 overflow-hidden rounded-xl shadow-card"
+        style={{ width, height }}
+      >
+        <img src={image} alt={label ?? 'Book cover'} className="h-full w-full object-cover" />
+      </figure>
+    );
+  }
   return (
     <figure
       role="img"

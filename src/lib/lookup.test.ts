@@ -46,6 +46,7 @@ describe('archiveOrgProvider.fetchByISBN', () => {
       author: 'Fitzgerald, F. Scott',
       year: 2004,
       isbn: '9780743273565',
+      genre: null,
       coverUrl: 'https://covers.openlibrary.org/b/isbn/9780743273565-M.jpg'
     });
   });
@@ -131,7 +132,7 @@ describe('googleBooksProvider.fetchByISBN', () => {
   it('parses a proxy response into book metadata', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({
       ok: true,
-      json: async () => ({ items: [{ title: 'The Meritocracy Trap', author: 'Daniel Markovits', year: 2019, isbn: '9780735221994' }] })
+      json: async () => ({ items: [{ title: 'The Meritocracy Trap', author: 'Daniel Markovits', year: 2019, isbn: '9780735221994', genre: 'Biography & Autobiography' }] })
     } as Response)));
     const meta = await googleBooksProvider.fetchByISBN('9780735221994');
     expect(meta).toEqual<BookMetadata>({
@@ -139,6 +140,7 @@ describe('googleBooksProvider.fetchByISBN', () => {
       author: 'Daniel Markovits',
       year: 2019,
       isbn: '9780735221994',
+      genre: 'Biography & Autobiography',
       coverUrl: 'https://covers.openlibrary.org/b/isbn/9780735221994-M.jpg'
     });
   });
@@ -177,12 +179,13 @@ describe('defaultLookupProvider', () => {
       }
       return {
         ok: true,
-        json: async () => ({ items: [{ title: 'Meritocracy', author: 'A', year: 2019 }] })
+        json: async () => ({ items: [{ title: 'Meritocracy', author: 'A', year: 2019, genre: 'Essays' }] })
       } as Response;
     });
     vi.stubGlobal('fetch', fetch);
     const meta = await defaultLookupProvider.fetchByISBN('9780743273565');
     expect(meta?.title).toBe('Meritocracy');
+    expect(meta?.genre).toBe('Essays');
     // archive.org tried the 10-digit and 13-digit forms (both empty), then the proxy
     expect(fetch).toHaveBeenCalledTimes(3);
   });
@@ -208,7 +211,7 @@ describe('lookupISBN', () => {
   it('returns the provider result', async () => {
     const fake = {
       fetchByISBN: async () => ({
-        title: 'T', author: 'A', year: 2020, isbn: 'x',
+        title: 'T', author: 'A', year: 2020, isbn: 'x', genre: null,
         coverUrl: 'https://covers.openlibrary.org/b/isbn/x-M.jpg'
       })
     };

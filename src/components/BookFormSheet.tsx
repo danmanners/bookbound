@@ -50,7 +50,7 @@ interface FormState {
 function toFormState(book: Book | null): FormState {
   if (!book) {
     return {
-      title: '', author: '', genre: 'Romance', year: '',
+      title: '', author: '', genre: '', year: '',
       pages: '', tropes: [], spice: null, contentWarnings: [], status: 'want',
       rating: null, review: '', notes: '', isbn: '', progress: 0,
       coverImage: null
@@ -116,10 +116,11 @@ export default function BookFormSheet({ open, onClose, book }: BookFormSheetProp
           ...f,
           title: f.title || meta.title,
           author: f.author || meta.author,
+          genre: f.genre || meta.genre || '',
           year: f.year || String(meta.year ?? ''),
           isbn: meta.isbn
         }));
-        setLookupNote(`Found: ${meta.title}${meta.author ? ` — ${meta.author}` : ''}. Genre is left for you to fill in.`);
+        setLookupNote(`Found: ${meta.title}${meta.author ? ` — ${meta.author}` : ''}${meta.genre ? ` · ${meta.genre}` : ''}.`);
       } else {
         setLookupNote('Could not find metadata — the title/author are left for you to fill in.');
       }
@@ -249,13 +250,13 @@ export default function BookFormSheet({ open, onClose, book }: BookFormSheetProp
         </div>
 
         {/* genre / year / pages */}
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-[1.8fr_0.7fr_0.9fr] gap-2">
           <label className="text-xs">
             <span className="mb-1 block font-semibold text-ink-soft">Genre</span>
             <input
               value={form.genre}
               onChange={(e) => setField('genre', e.target.value)}
-              placeholder="Romance"
+              placeholder="Romance, Fiction, Essays…"
               className="w-full rounded-xl border border-line bg-raised px-2.5 py-2 text-sm text-ink focus:border-caramel"
             />
           </label>

@@ -122,7 +122,7 @@ export default function Shelves() {
             return (
               <li key={c.id} className="list-none">
                 <div className={`flex items-center gap-3 rounded-2xl border px-3 py-2.5 ${overdueFlag ? 'border-danger/40 bg-danger/10' : dueSoonFlag ? 'border-amber/50 bg-amber/10' : 'border-line bg-surface'}`}>
-                  {book ? <Cover spec={book.cover} size={40} /> : <span className="h-10 w-10" />}
+                  {book ? <Cover spec={book.cover} size={40} image={book.coverImage} /> : <span className="h-10 w-10" />}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-ink">{book?.title ?? 'Unknown book'}</p>
                     <p className="text-xs text-ink-soft">
@@ -224,7 +224,7 @@ export default function Shelves() {
                             className="flex min-w-0 flex-1 items-center gap-3 text-left"
                             aria-label={`Open ${book?.title ?? 'book'}`}
                           >
-                            {book ? <Cover spec={book.cover} size={34} /> : <span className="h-9 w-6" />}
+                            {book ? <Cover spec={book.cover} size={34} image={book.coverImage} /> : <span className="h-9 w-6" />}
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-sm font-semibold text-ink">{book?.title ?? 'Unknown book'}</p>
                               <p className="truncate text-xs text-ink-soft">{COPY_CONDITION_LABEL[c.condition]}</p>
