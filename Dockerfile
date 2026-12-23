@@ -40,6 +40,7 @@ FROM nginxinc/nginx-unprivileged:1.31.7-alpine3.24 AS serve
 
 # SPA config (static — copied from the build context)
 COPY build/nginx.conf /etc/nginx/conf.d/default.conf
+COPY build/csp.conf /etc/nginx/csp.conf
 
 # static output
 COPY --from=build /app/dist /usr/share/nginx/html
