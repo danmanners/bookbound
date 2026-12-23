@@ -92,9 +92,9 @@ async function buildBundle(): Promise<FirebaseBundle> {
   // sync will be rejected by the API, and the UI surfaces that clearly.
   if (config.recaptchaKey) {
     try {
-      const { initializeAppCheck, ReCaptchaV3Provider } = await import('firebase/app-check');
+      const { initializeAppCheck, ReCaptchaEnterpriseProvider } = await import('firebase/app-check');
       initializeAppCheck(app, {
-        provider: new ReCaptchaV3Provider(config.recaptchaKey),
+        provider: new ReCaptchaEnterpriseProvider(config.recaptchaKey),
         isTokenAutoRefreshEnabled: true
       });
     } catch (err) {
