@@ -15,7 +15,7 @@
 
 const PORT = Number(process.env.PORT ?? 8080);
 const API_KEY = process.env.GOOGLE_BOOKS_API_KEY ?? '';
-const BOOKS_ENDPOINT = 'https://books.google.com/books/v1/volumes';
+const BOOKS_ENDPOINT = 'https://www.googleapis.com/books/v1/volumes';
 const MAX_RESULTS = 20;
 
 interface BookItem {
