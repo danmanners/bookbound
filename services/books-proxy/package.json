@@ -1,0 +1,10 @@
+{
+  "name": "bookbound-books",
+  "version": "0.1.0",
+  "description": "Internal Google Books proxy — keeps the API key in the cluster, serves CORS-free JSON to the Bookbound app.",
+  "type": "module",
+  "main": "index.ts",
+  "scripts": {
+    "start": "bun --hot index.ts"
+  }
+}
