@@ -8,6 +8,7 @@ import Cover from '../components/Cover';
 import SpiceBadge from '../components/SpiceBadge';
 import EmptyState from '../components/EmptyState';
 import SwipeRow from '../components/SwipeRow';
+import SharedSection from '../components/SharedSection';
 
 function progressOf(book: Book): number {
   if (book.status === 'read') return 1;
@@ -105,6 +106,9 @@ export default function Home() {
         <p className="text-xs font-semibold tracking-[0.18em] text-caramel uppercase">{greeting}</p>
         <h1 className="mt-1 font-display text-3xl font-semibold text-ink">Good reads, reader</h1>
       </header>
+
+      {/* shared libraries (invitations + co-managed collections) */}
+      <SharedSection />
 
       {/* current reading card */}
       {current ? (

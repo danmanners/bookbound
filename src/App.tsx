@@ -7,6 +7,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Shell from './components/Shell';
 import ScrollToTop from './components/ScrollToTop';
 import SyncBridge from './components/SyncBridge';
+import SharingBridge from './components/SharingBridge';
 import { AuthProvider } from './lib/auth';
 
 const Home = lazy(() => import('./screens/Home'));
@@ -16,6 +17,7 @@ const Discover = lazy(() => import('./screens/Discover'));
 const Shelves = lazy(() => import('./screens/Shelves'));
 const ShelfDetail = lazy(() => import('./screens/ShelfDetail'));
 const Stats = lazy(() => import('./screens/Stats'));
+const SharedLibrary = lazy(() => import('./screens/SharedLibrary'));
 const Settings = lazy(() => import('./screens/Settings'));
 const AuthScreen = lazy(() => import('./screens/AuthScreen'));
 
@@ -35,6 +37,7 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <SyncBridge />
+        <SharingBridge />
         <ScrollToTop />
         <Shell>
           <Suspense fallback={<LoadingScreen />}>
@@ -46,6 +49,7 @@ export default function App() {
               <Route path="shelves/:id" element={<ShelfDetail />} />
               <Route path="shelves" element={<Shelves />} />
               <Route path="stats" element={<Stats />} />
+              <Route path="shared/:ownerId" element={<SharedLibrary />} />
               <Route path="settings" element={<Settings />} />
               <Route path="auth" element={<AuthScreen />} />
                 <Route path="*" element={<Navigate to="/" replace />} />

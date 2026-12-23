@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, Upload, RefreshCw, BookOpen, Settings as SettingsIcon, Info, User, LogOut, LogIn, UserPlus, Trash2, Loader2 } from 'lucide-react';
+import { Download, Upload, RefreshCw, BookOpen, Settings as SettingsIcon, Info, User, LogOut, LogIn, UserPlus, Trash2, Loader2, Share2 } from 'lucide-react';
 import { useBookbound } from '../store/store';
 import { useAuth } from '../lib/authContext';
 import { useSyncStatus } from '../lib/syncState';
 import Sheet from '../components/Sheet';
 import { deleteAccount } from '../lib/deleteAccount';
+import ShareSheet from '../components/ShareSheet';
+import SharedSection from '../components/SharedSection';
 
 export default function Settings() {
   const exportJSON = useBookbound((s) => s.exportJSON);
@@ -20,6 +22,7 @@ export default function Settings() {
   const setGoalPages = useBookbound((s) => s.setGoalPagesPerMonth);
 
   const fileRef = useRef<HTMLInputElement>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [goalBooksInput, setGoalBooksInput] = useState(String(settings.goalBooksPerMonth));
   const [goalPagesInput, setGoalPagesInput] = useState(String(settings.goalPagesPerMonth));
@@ -194,6 +197,33 @@ export default function Settings() {
       </section>
 
 
+      {/* Sharing */}
+      <section className="rounded-2xl border border-line bg-surface p-4" aria-label="Sharing">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-ink">
+            <Share2 className="h-5 w-5 text-caramel" /> Share your library
+          </h2>
+          {user ? (
+            <button
+              type="button"
+              onClick={() => setShareOpen(true)}
+              className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-mocha px-3 text-xs font-semibold text-cream"
+            >
+              <Share2 className="h-3.5 w-3.5" /> Share
+            </button>
+          ) : null}
+        </div>
+        {user ? (
+          <>
+            <SharedSection />
+          </>
+        ) : (
+          <p className="mt-2 text-sm text-ink-soft">
+            Sign in to share your library with a partner — invitations live inside Bookbound and the other person must accept before anything is shared.
+          </p>
+        )}
+      </section>
+
       {/* About / stats line */}
       <section className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-4">
         <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-mocha text-cream">
@@ -319,6 +349,15 @@ export default function Settings() {
             Delete my account
           </button>
         </section>
+      ) : null}
+
+      {user ? (
+        <ShareSheet
+          open={shareOpen}
+          onClose={() => setShareOpen(false)}
+          ownerEmail={user.email ?? ''}
+          ownerUid={user.uid}
+        />
       ) : null}
 
       <p className="px-1 pb-4 text-center text-xs text-ink-soft">

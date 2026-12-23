@@ -11,6 +11,7 @@ import { persist } from 'zustand/middleware';
 import type { Envelope, Book, Copy, ShelfLocation, Settings, BookStatus, CopyStatus } from '../lib/model';
 import { migrate, newId, envelopeOf } from '../lib/model';
 import { buildSeed } from '../lib/seed';
+import type { Share, Membership } from '../lib/shares';
 
 const STORAGE_KEY = 'bookbound-v1';
 
@@ -84,9 +85,21 @@ export interface BookboundActions {
    * demo seed would re-add fake data to their synced account.
    */
   clearLibrary: () => void;
+
+  // library sharing (cohabitation) — live-pushed by the sharing bridge
+  setShares: (shares: Share[]) => void;
+  setInvited: (invites: Share[]) => void;
+  setMemberships: (memberships: Membership[]) => void;
+  clearSharing: () => void;
 }
 
-type StoreState = Envelope & { isDemoSeed: boolean } & BookboundActions;
+interface SharingState {
+  shares: Share[];
+  invited: Share[];
+  memberships: Membership[];
+}
+
+type StoreState = Envelope & { isDemoSeed: boolean } & SharingState & BookboundActions;
 
 export const useBookbound = create<StoreState>()(
   persist(
@@ -95,6 +108,11 @@ export const useBookbound = create<StoreState>()(
       // Fresh device: content is the untouched demo seed. Cleared by the
       // first content-mutating action; flushed on account creation (sign-up).
       isDemoSeed: true,
+
+      /* sharing — live, never persisted */
+      shares: [],
+      invited: [],
+      memberships: [],
 
       /* books */
       addBook: (input) => {
@@ -316,7 +334,13 @@ export const useBookbound = create<StoreState>()(
           dismissed: [],
           // Keep the user's settings — clearing is about content, not goals.
           settings: s.settings
-        }))
+        })),
+
+      /* sharing — live-pushed by the sharing bridge */
+      setShares: (shares) => set({ shares }),
+      setInvited: (invites) => set({ invited: invites }),
+      setMemberships: (memberships) => set({ memberships }),
+      clearSharing: () => set({ shares: [], invited: [], memberships: [] })
     }),
     {
       name: STORAGE_KEY,
