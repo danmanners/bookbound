@@ -207,9 +207,10 @@ locally. Terraform config lives in the repo; state stays in Terrakube. See
 **PWA:** standalone display, theme colors (`#3b2718` espresso, background
 `#f3e8d7`), generated icons (SVG → PNGs incl. maskable), `generateSW`,
 precache the shell, offline from first load. Updates: `prompt`-mode — the
-plugin registers the SW, and when a new version is waiting a small modal
-offers to reload (the prompt only shows when an existing SW is controlling
-the page — never on a first-ever load).
+plugin registers the SW, and when a new version is waiting — a real
+waiting worker, detected by the plugin — a small modal offers to reload
+(it never fires on a first-ever load). Clicking Refresh sends SKIP_WAITING;
+the SW takes control and the page reloads into the new version.
 
 **Testing:** unit tests for stats/streaks/loans/goals/store actions, ISBN-13
 checksum validation, and scan-result → form-prefill mapping (pure functions,

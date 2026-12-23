@@ -1,14 +1,6 @@
 import { useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
-import { Sparkles } from 'lucide-react';
-
-/** True only when this page is being controlled by an existing SW — the only
- * case where a waiting worker means an update is available for a real prior
- * version (never on a first-ever load). */
-function hasExistingController(): boolean {
-  if (typeof navigator === 'undefined' || !navigator.serviceWorker) return false;
-  return Boolean(navigator.serviceWorker.controller);
-}
+import { Sparkles, Loader2 } from 'lucide-react';
 
 /**
  * Update prompt — when a new app version has been downloaded and is waiting,
@@ -16,15 +8,26 @@ function hasExistingController(): boolean {
  * "close/re-open the app" needed. App Check / offline behavior is unchanged.
  *
  * Registered via the PWA plugin with registerType: 'prompt' — the plugin
- * auto-registers the SW and checks for updates on load and navigation; the
- * modal appears only once a waiting worker exists.
+ * auto-registers the SW, and `needRefresh` flips true only when a waiting
+ * worker actually exists (never on a first-ever load). Clicking Refresh sends
+ * SKIP_WAITING; the controlling event reloads the page into the new version.
  */
 export default function UpdatePrompt() {
-  const { needRefresh, updateServiceWorker } = useRegisterSW();
-  const [dismissed, setDismissed] = useState(false);
-  const [controlled] = useState(() => hasExistingController());
+  const { needRefresh: [shouldPrompt, setShouldPrompt], updateServiceWorker } = useRegisterSW();
+  const [busy, setBusy] = useState(false);
 
-  if (!needRefresh || !controlled || dismissed) return null;
+  if (!shouldPrompt) return null;
+
+  const refresh = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      // The plugin reloads the page on the controlling event after SKIP_WAITING.
+      await updateServiceWorker(true);
+    } catch {
+      setBusy(false);
+    }
+  };
 
   return (
     <div
@@ -44,14 +47,16 @@ export default function UpdatePrompt() {
         <div className="flex shrink-0 flex-col gap-1.5">
           <button
             type="button"
-            onClick={() => void updateServiceWorker(true)}
-            className="h-9 rounded-xl bg-caramel px-3 text-xs font-semibold text-cream"
+            onClick={() => void refresh()}
+            disabled={busy}
+            className="flex h-9 items-center gap-1.5 rounded-xl bg-caramel px-3 text-xs font-semibold text-cream disabled:opacity-50"
           >
+            {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             Refresh
           </button>
           <button
             type="button"
-            onClick={() => setDismissed(true)}
+            onClick={() => setShouldPrompt(false)}
             className="h-9 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink-soft"
           >
             Later
