@@ -27,6 +27,7 @@
         "@vite-pwa/assets-generator": "2.0.0",
         "@vitejs/plugin-react": "6.4.0",
         "@vitest/coverage-v8": "5.1.2",
+        "bun-scan": "^1.1.4",
         "eslint": "10.17.0",
         "eslint-plugin-react-hooks": "7.1.1",
         "eslint-plugin-react-refresh": "0.5.8",
@@ -751,6 +752,8 @@
     "browserslist": ["browserslist@4.30.0", "", { "dependencies": { "baseline-browser-mapping": "^2.11.45", "caniuse-lite": "^1.0.30001835", "electron-to-chromium": "^1.5.513", "node-releases": "^2.0.70", "update-browserslist-db": "^1.4.0" }, "bin": { "browserslist": "cli.js" } }, "sha512-t4ozzUM4hG9tl8A7aKwCVFmXBSbKDkYeduivsnuYQ50ZremInN4uYkxAq4AnwqLxOp03cC4cMf3Dl2VkCxOUEQ=="],
 
     "buffer-from": ["buffer-from@1.1.2", "", {}, "sha512-E+XQCRwSbaaiChtv6k6Dwgc+bx+Bs6vuKJHHl5kox/BaKbhiXzqQOwK4cO22yElGp2OCmjwVhT3HmxgyPGnJfQ=="],
+
+    "bun-scan": ["bun-scan@1.1.4", "", { "dependencies": { "zod": "4.6.7" }, "bin": { "bun-scan": "dist/cli.js" } }, "sha512-4vdXelD+RGcD700WryUW5L/V9Q9Nd4kDSK0RaT6FCSc5reoyKixdFd5C3a8ojVueHLBmXbbdDettx4DfFExljw=="],
 
     "cac": ["cac@7.1.1", "", {}, "sha512-8zc+h51HxpodKsA7L4PpBNd+9qlrfuUcyUDE5a793BJfN4NZgwk7v9NmrY3ptZ+Sk0+ToigxSzkb47AsEgyizw=="],
 

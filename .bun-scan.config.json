@@ -1,0 +1,15 @@
+{
+  "$schema": "https://raw.githubusercontent.com/rawtoast/bun-scan/v1.1.0/schema/bun-scan.schema.json",
+  "packages": {
+    "glob": {
+      "vulnerabilities": ["CVE-2026-118773"],
+      "reason": "dev-only via vite-plugin-pwa → workbox-build (build-time tool, never shipped in the image); parents at latest published version",
+      "until": "2027-03-01"
+    },
+    "minimatch": {
+      "vulnerabilities": ["CVE-2026-140006", "CVE-2026-118764"],
+      "reason": "dev-only via eslint (lint-time tool, never shipped in the image); parents at latest published version",
+      "until": "2027-03-01"
+    }
+  }
+}
