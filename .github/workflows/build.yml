@@ -14,11 +14,9 @@ on:
   pull_request:
   workflow_dispatch:
 
-permissions:
-  contents: write # required to submit the SBOM to the Dependency Graph
-  packages: write # required to push the image to the private ghcr.io package
-  security-events: write # required to upload SARIF to the Security tab
-
+# permissions intentionally omitted — the repository default (Settings →
+# Actions → General → Workflow permissions, "Read and write permissions")
+# is used so the GITHUB_TOKEN can push to the private ghcr.io package.
 concurrency:
   group: build-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
