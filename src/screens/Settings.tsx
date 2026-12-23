@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, Upload, RefreshCw, BookOpen, Settings as SettingsIcon, Info, User, LogOut, LogIn, UserPlus, Trash2, Loader2, Share2, AtSign } from 'lucide-react';
+import { Download, Upload, RefreshCw, BookOpen, Settings as SettingsIcon, Info, User, LogOut, LogIn, UserPlus, Trash2, Loader2, Share2, AtSign, UserX } from 'lucide-react';
 import { useBookbound } from '../store/store';
 import { useAuth } from '../lib/authContext';
 import { useSyncStatus } from '../lib/syncState';
 import Sheet from '../components/Sheet';
 import { deleteAccount } from '../lib/deleteAccount';
 import ShareSheet from '../components/ShareSheet';
+import { revokeShare } from '../lib/shared';
+import { SHARE_ROLE_LABEL } from '../lib/shares';
 
 export default function Settings() {
   const exportJSON = useBookbound((s) => s.exportJSON);
@@ -23,6 +25,9 @@ export default function Settings() {
 
   const fileRef = useRef<HTMLInputElement>(null);
   const [shareOpen, setShareOpen] = useState(false);
+  const shares = useBookbound((s) => s.shares);
+  const [revoking, setRevoking] = useState<string | null>(null);
+  const [revokeError, setRevokeError] = useState<string | null>(null);
   const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [goalBooksInput, setGoalBooksInput] = useState(String(settings.goalBooksPerMonth));
   const [goalPagesInput, setGoalPagesInput] = useState(String(settings.goalPagesPerMonth));
@@ -73,6 +78,18 @@ export default function Settings() {
     show('ok', 'Library cleared.');
   };
 
+  const revoke = async (email: string) => {
+    if (revoking) return;
+    setRevoking(email);
+    setRevokeError(null);
+    const share = shares.find((s) => s.targetEmail === email);
+    if (share) {
+      const result = await revokeShare(share);
+      if (!result.ok && result.error) setRevokeError(result.error);
+    }
+    setRevoking(null);
+  };
+
   const saveProfile = () => {
     setProfile({ firstName: firstNameInput, lastName: lastNameInput, handle: handleInput });
     show('ok', 'Profile saved — this is what librarians will see as "Shared by".');
@@ -88,6 +105,8 @@ export default function Settings() {
 
   const totalCopies = copies.length;
   const owned = copies.filter((c) => c.status === 'owned').length;
+  const acceptedShares = shares.filter((s) => s.status === 'accepted');
+  const pendingShares = shares.filter((s) => s.status === 'pending');
 
   const { user, loading: authLoading, configured, signOut } = useAuth();
   const syncPhase = useSyncStatus((s) => s.phase);
@@ -217,12 +236,72 @@ export default function Settings() {
               onClick={() => setShareOpen(true)}
               className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-mocha px-3 text-xs font-semibold text-cream"
             >
-              <Share2 className="h-3.5 w-3.5" /> Share
+              <UserPlus className="h-3.5 w-3.5" /> Invite
             </button>
           ) : null}
         </div>
         {user ? (
           <>
+            <p className="mt-2 text-xs leading-relaxed text-ink-soft">
+              People with access to your library — invitations live inside Bookbound; nothing is shared until they accept.
+            </p>
+            {revokeError ? (
+              <p className="mt-2 text-xs font-medium text-danger" role="alert">{revokeError}</p>
+            ) : null}
+
+            <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-soft">
+              With access{acceptedShares.length > 0 ? ` (${acceptedShares.length})` : ''}
+            </p>
+            {acceptedShares.length === 0 ? (
+              <p className="mt-1.5 text-sm text-ink-soft">Nobody yet — tap Invite to share your library.</p>
+            ) : (
+              <ul className="mt-1.5 flex flex-col gap-2">
+                {acceptedShares.map((s) => (
+                  <li key={s.targetEmail} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-raised px-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-ink">{s.targetEmail}</p>
+                      <p className="text-[11px] text-ink-soft">{SHARE_ROLE_LABEL[s.role]} — access granted</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void revoke(s.targetEmail)}
+                      disabled={revoking === s.targetEmail}
+                      className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-danger/10 px-2.5 text-xs font-semibold text-danger hover:bg-danger/20 disabled:opacity-50"
+                    >
+                      {revoking === s.targetEmail ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserX className="h-3.5 w-3.5" />}
+                      Revoke
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-soft">
+              Pending{pendingShares.length > 0 ? ` (${pendingShares.length})` : ''}
+            </p>
+            {pendingShares.length === 0 ? (
+              <p className="mt-1.5 text-sm text-ink-soft">No pending invitations.</p>
+            ) : (
+              <ul className="mt-1.5 flex flex-col gap-2">
+                {pendingShares.map((s) => (
+                  <li key={s.targetEmail} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-raised px-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-ink">{s.targetEmail}</p>
+                      <p className="text-[11px] text-ink-soft">Invited as {SHARE_ROLE_LABEL[s.role]} — waiting for them to accept</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void revoke(s.targetEmail)}
+                      disabled={revoking === s.targetEmail}
+                      className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-line px-2.5 text-xs font-semibold text-ink-soft hover:bg-ink/5 disabled:opacity-50"
+                    >
+                      {revoking === s.targetEmail ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserX className="h-3.5 w-3.5" />}
+                      Cancel
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </>
         ) : (
           <p className="mt-2 text-sm text-ink-soft">

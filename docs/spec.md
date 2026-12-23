@@ -532,8 +532,10 @@ separate app or backend.
   (`ownerName`/`ownerHandle`, display-only, not used for access control).
   Every shared view — the pending banner, the Library's inline shared books,
   the shared library header — shows "Shared by <name> (@handle)".
-- **UI** — Settings → "Share your library" (invite by email, manage pending
-  invites, revoke with access). Home → pending-invitation banner only. The
+- **UI** — Settings → "Share your library" — the owner sees who they've
+  shared with inline ("With access" — email, role, Revoke; "Pending" —
+  email, Cancel), and invites via a small "Invite" button (the sheet is
+  invite-only). Home → pending-invitation banner only. The
   Library shows owned + shared books inline, tagged "Shared by" and routed
   to `/shared/:ownerId` — the shared screen is where librarians add/edit/
   delete books and checkout/return; the shelf picker on the shared add-book
