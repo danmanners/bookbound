@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { animate, motion, useMotionValue } from 'framer-motion';
-import { Pencil, BookOpenCheck, Trash2, type LucideIcon } from 'lucide-react';
+import { Pencil, BookOpenCheck, Trash2, ChevronLeft, type LucideIcon } from 'lucide-react';
 import { useBookbound } from '../store/store';
 import { useUI } from '../store/ui';
 import type { Book } from '../lib/model';
@@ -15,12 +15,10 @@ interface QuickAction {
 }
 
 const ACTION_WIDTH = 78;
-const DESKTOP_BREAKOUT = 1024;
 
 /**
  * Swipeable book row: swipe left past the threshold to reveal quick actions
- * (Edit / progress jump / Delete). Threshold follows the current breakpoint —
- * 30% of the screen on mobile, 15% on desktop.
+ * (Edit / progress jump / Delete). Threshold is a flat ~one action width.
  */
 export default function SwipeRow({ book, children }: { book: Book; children: ReactNode }) {
   const navigate = useNavigate();
@@ -70,10 +68,9 @@ export default function SwipeRow({ book, children }: { book: Book; children: Rea
     return () => controls.stop();
   }, [open, x, totalWidth]);
 
-  const threshold = () => {
-    const pct = window.innerWidth >= DESKTOP_BREAKOUT ? 0.15 : 0.3;
-    return window.innerWidth * pct;
-  };
+  // Modest, flat threshold — swipe past one action's width to snap open.
+  // (30%/15% of the screen was noticeably hard to reach on real devices.)
+  const threshold = () => ACTION_WIDTH - 14;
 
   return (
     <div className="relative">
@@ -135,6 +132,13 @@ export default function SwipeRow({ book, children }: { book: Book; children: Rea
         className="relative z-10 cursor-grab"
       >
         {children}
+        {/* swipe hint — fades out once the row is open */}
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute top-1/2 -translate-y-1/2 right-[-14px] z-20 flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface text-ink-soft shadow-sm transition-opacity duration-200 ${open ? 'opacity-0' : 'opacity-70'}`}
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </span>
       </motion.div>
     </div>
   );

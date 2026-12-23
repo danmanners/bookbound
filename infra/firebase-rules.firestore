@@ -38,7 +38,8 @@ service cloud.firestore {
         && (!('finishedAt' in d.data) || d.finishedAt == null || (d.finishedAt is string && d.finishedAt.size() <= 40))
         && (!('review' in d.data) || d.review is string && d.review.size() <= 4000)
         && (!('notes' in d.data) || d.notes is string && d.notes.size() <= 8000)
-        && (!('cover' in d.data) || d.cover is map);
+        && (!('cover' in d.data) || d.cover is map)
+        && (!('coverImage' in d.data) || d.coverImage == null || (d.coverImage is string && d.coverImage.size() <= 160000));
     }
 
     function isValidCopyDoc() {
@@ -83,27 +84,32 @@ service cloud.firestore {
 
     match /users/{userId}/books/{bookId} {
       allow read: if isOwner(userId);
-      allow write: if isOwner(userId) && isValidBooksDoc();
+      allow create, update: if isOwner(userId) && isValidBooksDoc();
+      allow delete: if isOwner(userId);
     }
 
     match /users/{userId}/copies/{copyId} {
       allow read: if isOwner(userId);
-      allow write: if isOwner(userId) && isValidCopyDoc();
+      allow create, update: if isOwner(userId) && isValidCopyDoc();
+      allow delete: if isOwner(userId);
     }
 
     match /users/{userId}/loans/{loanId} {
       allow read: if isOwner(userId);
-      allow write: if isOwner(userId) && isValidLoanDoc();
+      allow create, update: if isOwner(userId) && isValidLoanDoc();
+      allow delete: if isOwner(userId);
     }
 
     match /users/{userId}/locations/{locationId} {
       allow read: if isOwner(userId);
-      allow write: if isOwner(userId) && isValidLocationDoc();
+      allow create, update: if isOwner(userId) && isValidLocationDoc();
+      allow delete: if isOwner(userId);
     }
 
     match /users/{userId}/settings/{settingId} {
       allow read: if isOwner(userId);
-      allow write: if isOwner(userId) && isValidSettingsDoc();
+      allow create, update: if isOwner(userId) && isValidSettingsDoc();
+      allow delete: if isOwner(userId);
     }
 
     // Everything else is denied — default deny.

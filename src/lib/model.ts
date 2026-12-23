@@ -81,6 +81,8 @@ export interface Book {
   spice: SpiceLevel | null; // null = non-romance
   contentWarnings: string[];
   isbn: string | null;
+  /** Compressed JPEG data URL (~≤128KB) — local copy of the real cover, if any. */
+  coverImage?: string | null;
   createdAt: string;
 }
 

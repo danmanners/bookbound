@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, Upload, RefreshCw, BookOpen, Settings as SettingsIcon, Info, User, LogOut, LogIn, UserPlus } from 'lucide-react';
+import { Download, Upload, RefreshCw, BookOpen, Settings as SettingsIcon, Info, User, LogOut, LogIn, UserPlus, Trash2, Loader2 } from 'lucide-react';
 import { useBookbound } from '../store/store';
 import { useAuth } from '../lib/authContext';
 import { useSyncStatus } from '../lib/syncState';
+import Sheet from '../components/Sheet';
+import { deleteAccount } from '../lib/deleteAccount';
 
 export default function Settings() {
   const exportJSON = useBookbound((s) => s.exportJSON);
@@ -78,6 +80,33 @@ export default function Settings() {
 
   const { user, loading: authLoading, configured, signOut } = useAuth();
   const syncPhase = useSyncStatus((s) => s.phase);
+
+  // danger zone — delete account
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteEmail, setDeleteEmail] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const doDeleteAccount = async () => {
+    if (!user || deleting) return;
+    if (deleteEmail.trim().toLowerCase() !== (user.email ?? '').toLowerCase()) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const result = await deleteAccount(user.uid, () => {});
+      if (result.ok) {
+        setDeleteOpen(false);
+        resetToDemo();
+        show('ok', 'Your account and everything in it has been deleted.');
+      } else {
+        setDeleteError(result.error ?? 'Deletion failed.');
+      }
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setDeleting(false);
+    }
+  };
   const syncMessage = useSyncStatus((s) => s.message);
 
   const syncLabel =
@@ -272,10 +301,76 @@ export default function Settings() {
         )}
       </section>
 
+      {/* danger zone — delete the account (signed-in users only) */}
+      {user ? (
+        <section className="rounded-2xl border border-danger/30 bg-danger/5 p-4">
+          <h2 className="mb-2 flex items-center gap-2 font-display text-lg font-semibold text-danger">
+            <Trash2 className="h-5 w-5" /> Delete my account
+          </h2>
+          <p className="text-sm text-ink-soft">
+            Permanently deletes your account and every book, copy, loan, and shelf in it —
+            on this device and in your cloud account. This cannot be undone.
+          </p>
+          <button
+            type="button"
+            onClick={() => { setDeleteEmail(''); setDeleteError(null); setDeleteOpen(true); }}
+            className="mt-3 h-11 w-full rounded-xl bg-danger text-sm font-semibold text-cream hover:opacity-90"
+          >
+            Delete my account
+          </button>
+        </section>
+      ) : null}
+
       <p className="px-1 pb-4 text-center text-xs text-ink-soft">
         <SettingsIcon className="mr-1 inline-block h-3.5 w-3.5 align-text-bottom" />
         Bookbound — cozy by design, local-first, zero secrets.
       </p>
+
+      {/* delete-account confirm */}
+      <Sheet open={deleteOpen} onClose={() => !deleting && setDeleteOpen(false)} title="Delete my account" tall={false}>
+        <div className="flex flex-col gap-4 px-4 pb-6">
+          <p className="text-sm text-ink-soft">
+            All of your books, copies, loans, shelves, and settings will be permanently deleted
+            from this device and your cloud account. The account itself will be removed.
+          </p>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-ink-soft">
+              Type your email to confirm — <span className="font-semibold text-ink">{user?.email}</span>
+            </label>
+            <input
+              type="email"
+              value={deleteEmail}
+              onChange={(e) => setDeleteEmail(e.target.value)}
+              placeholder={user?.email ?? ''}
+              disabled={deleting}
+              className="w-full rounded-xl border border-line bg-raised px-3 py-2.5 text-sm text-ink focus:border-danger"
+              autoComplete="email"
+            />
+          </div>
+          {deleteError ? (
+            <p className="text-xs font-medium text-danger">{deleteError}</p>
+          ) : null}
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setDeleteOpen(false)}
+              disabled={deleting}
+              className="h-11 flex-1 rounded-xl border border-line bg-surface text-sm font-semibold text-ink"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => void doDeleteAccount()}
+              disabled={deleting || deleteEmail.trim().toLowerCase() !== (user?.email ?? '').toLowerCase()}
+              className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-danger text-sm font-semibold text-cream disabled:opacity-50"
+            >
+              {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              {deleting ? 'Deleting…' : 'Delete permanently'}
+            </button>
+          </div>
+        </div>
+      </Sheet>
     </div>
   );
 }

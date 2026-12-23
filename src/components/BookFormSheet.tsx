@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Flame, ScanLine, Loader2, AlertTriangle, Trash2 } from 'lucide-react';
+import { Flame, ScanLine, Loader2, AlertTriangle, Trash2, Search } from 'lucide-react';
 import { useBookbound } from '../store/store';
 import type { Book, BookStatus, SpiceLevel, Trope } from '../lib/model';
 import { TROPES, SPICE_LEVELS, BOOK_STATUSES, BOOK_STATUS_LABEL, CONTENT_WARNINGS } from '../lib/model';
 import { isValidISBN13 } from '../lib/isbn';
 import { lookupISBN } from '../lib/lookup';
+import { compressCoverImage } from '../lib/coverImage';
 import Sheet from './Sheet';
 import ScanBarcodeSheet from './ScanBarcodeSheet';
 import RatingStars from './RatingStars';
@@ -42,6 +43,8 @@ interface FormState {
   notes: string;
   isbn: string;
   progress: number;
+  /** Compressed data URL stored with the book — set via the cover preview. */
+  coverImage: string | null;
 }
 
 function toFormState(book: Book | null): FormState {
@@ -49,7 +52,8 @@ function toFormState(book: Book | null): FormState {
     return {
       title: '', author: '', genre: 'Romance', year: String(new Date().getFullYear()),
       pages: '', tropes: [], spice: null, contentWarnings: [], status: 'want',
-      rating: null, review: '', notes: '', isbn: '', progress: 0
+      rating: null, review: '', notes: '', isbn: '', progress: 0,
+      coverImage: null
     };
   }
   return {
@@ -58,7 +62,8 @@ function toFormState(book: Book | null): FormState {
     tropes: [...book.tropes] as Trope[], spice: book.spice,
     contentWarnings: [...book.contentWarnings], status: book.status,
     rating: book.rating, review: book.review, notes: book.notes,
-    isbn: book.isbn ?? '', progress: book.progress
+    isbn: book.isbn ?? '', progress: book.progress,
+    coverImage: book.coverImage ?? null
   };
 }
 
@@ -93,8 +98,7 @@ export default function BookFormSheet({ open, onClose, book }: BookFormSheetProp
   const setField = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
 
-  const handleScanned = useCallback(async (isbn: string) => {
-    setScanning(false);
+  const runLookup = useCallback(async (isbn: string) => {
     setForm((f) => ({ ...f, isbn }));
     setLookupNote(null);
 
@@ -104,6 +108,7 @@ export default function BookFormSheet({ open, onClose, book }: BookFormSheetProp
     }
     setIsbnError(null);
     setLookupBusy(true);
+    setLookupNote(null);
     try {
       const meta = await lookupISBN(isbn);
       if (meta) {
@@ -124,6 +129,42 @@ export default function BookFormSheet({ open, onClose, book }: BookFormSheetProp
       setLookupBusy(false);
     }
   }, []);
+
+  const handleScanned = useCallback((isbn: string) => {
+    setScanning(false);
+    void runLookup(isbn);
+  }, [runLookup]);
+
+  const handleLookup = useCallback(() => {
+    void runLookup(form.isbn);
+  }, [runLookup, form.isbn]);
+
+  // The preview image for a valid ISBN — derived from the ISBN itself so it
+  // works even when the archive.org doc has no cover.
+  const previewUrl = useMemo(() => {
+    const clean = form.isbn.replace(/[^0-9X]/gi, '').toUpperCase();
+    if (clean.length !== 13 && clean.length !== 10) return null;
+    return `https://covers.openlibrary.org/b/isbn/${clean}-M.jpg`;
+  }, [form.isbn]);
+
+  const [savingCover, setSavingCover] = useState(false);
+  const [coverNote, setCoverNote] = useState<string | null>(null);
+  const saveCover = useCallback(async () => {
+    if (!previewUrl || savingCover) return;
+    setSavingCover(true);
+    setCoverNote(null);
+    try {
+      const dataUrl = await compressCoverImage(previewUrl);
+      if (dataUrl) {
+        setForm((f) => ({ ...f, coverImage: dataUrl }));
+        setCoverNote('Cover saved — it will travel with the book on every device.');
+      } else {
+        setCoverNote('Could not download the cover — kept the generated cover instead.');
+      }
+    } finally {
+      setSavingCover(false);
+    }
+  }, [previewUrl, savingCover]);
 
   const canSave = form.title.trim().length > 0 && (!form.isbn || isValidISBN13(form.isbn));
   const fullCover = useMemo(() => coverFor(form.title || 'Book'), [form.title]);
@@ -147,7 +188,8 @@ export default function BookFormSheet({ open, onClose, book }: BookFormSheetProp
       spice: form.spice,
       contentWarnings: form.contentWarnings,
       isbn: form.isbn && isValidISBN13(form.isbn) ? form.isbn.replace(/[^0-9X]/gi, '').toUpperCase() : null,
-      cover: book?.cover ?? fullCover
+      cover: book?.cover ?? fullCover,
+      coverImage: form.coverImage
     };
     if (book) {
       updateBook(book.id, common);
@@ -173,7 +215,16 @@ export default function BookFormSheet({ open, onClose, book }: BookFormSheetProp
       >
         {/* cover + title row */}
         <div className="flex items-start gap-4">
-          <Cover spec={book?.cover ?? fullCover} size={88} />
+          {form.coverImage ? (
+            <img
+              src={form.coverImage}
+              alt={`Cover: ${form.title || 'Book'}`}
+              className="h-24 w-[69px] shrink-0 rounded-xl border border-line object-cover shadow-card"
+              style={{ width: '69px' }}
+            />
+          ) : (
+            <Cover spec={book?.cover ?? fullCover} size={88} />
+          )}
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <label className="text-sm">
               <span className="mb-1 block text-xs font-semibold tracking-wide text-ink-soft uppercase">Title *</span>
@@ -228,6 +279,39 @@ export default function BookFormSheet({ open, onClose, book }: BookFormSheetProp
           </label>
         </div>
 
+        {/* cover preview from the ISBN */}
+        {previewUrl ? (
+          <div className="rounded-xl border border-line bg-raised/60 p-3">
+            <div className="flex items-center gap-3">
+              <img
+                src={previewUrl}
+                alt="Cover preview"
+                loading="lazy"
+                className="h-20 w-[58px] shrink-0 rounded-lg border border-line object-cover"
+                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+              />
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <p className="text-xs font-semibold text-ink-soft uppercase">Cover preview</p>
+                {form.coverImage ? (
+                  <p className="text-xs font-medium text-sage">Cover saved with this book.</p>
+                ) : (
+                  <p className="text-xs text-ink-soft">Download a compressed copy to keep with the book (works offline).</p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void saveCover()}
+                  disabled={savingCover}
+                  className="inline-flex h-9 w-fit items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:border-caramel hover:text-caramel disabled:opacity-50"
+                >
+                  {savingCover ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                  {savingCover ? 'Downloading…' : form.coverImage ? 'Replace cover' : 'Save cover'}
+                </button>
+              </div>
+            </div>
+            {coverNote ? <p className="mt-2 text-xs font-medium text-caramel">{coverNote}</p> : null}
+          </div>
+        ) : null}
+
         {/* isbn */}
         <div className="rounded-xl border border-line bg-raised/60 p-3">
           <div className="flex items-end gap-2">
@@ -244,6 +328,16 @@ export default function BookFormSheet({ open, onClose, book }: BookFormSheetProp
                 className="w-full rounded-xl border border-line bg-surface px-2.5 py-2 text-sm tracking-wide text-ink focus:border-caramel"
               />
             </label>
+            <button
+              type="button"
+              onClick={handleLookup}
+              disabled={lookupBusy || !form.isbn.trim()}
+              className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:border-caramel hover:text-caramel disabled:opacity-50"
+              title="Look up metadata for the ISBN"
+            >
+              {lookupBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+              Look up
+            </button>
             <button
               type="button"
               onClick={() => setScanning(true)}

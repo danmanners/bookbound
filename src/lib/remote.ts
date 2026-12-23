@@ -43,6 +43,15 @@ export async function startSync(uid: string, log: (msg: string) => void): Promis
   if (useBookbound.getState().isDemoSeed) {
     useBookbound.getState().flushLocalDemoData();
   }
+  // The discovery pool is demo-only content and is never synced: it is not
+  // part of currentLocalSnapshot, so even flag-less residue would survive
+  // the flush above and render demo cards in a signed-in account. Always
+  // clear it for signed-in users — a real account never shows the demo deck.
+  useBookbound.setState((s) =>
+    s.discoverPool.length === 0 && s.dismissed.length === 0
+      ? s
+      : { discoverPool: [], dismissed: [] }
+  );
   const bundle = await getFirebaseBundle();
   const [{ collection, doc, setDoc, deleteDoc, onSnapshot, getDoc }] = await Promise.all([
     import('firebase/firestore')

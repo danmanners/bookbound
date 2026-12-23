@@ -240,11 +240,13 @@ export default function Discover() {
       ) : (
         <EmptyState
           icon={Flame}
-          title={pool.length === 0 ? 'The deck is empty' : 'Nothing matches the spice filter'}
+          title={pool.length === 0 ? (user ? 'No cards yet' : 'The deck is empty') : 'Nothing matches the spice filter'}
           description={
             maxSpice
               ? 'Every remaining card is spicier than the current max. Raise the spice ceiling or reset the pool.'
-              : 'Swipe cards off the deck to keep the queue moving.'
+              : user
+                ? 'No discovery cards in your account — the demo deck is for guest visitors. Add books by ISBN and keep adding them.'
+                : 'Swipe cards off the deck to keep the queue moving.'
           }
           action={
             !user ? (

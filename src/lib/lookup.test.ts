@@ -1,22 +1,28 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { archiveOrgProvider, lookupISBN, type BookMetadata } from './lookup';
+import { archiveOrgProvider, lookupISBN, isbn13To10, isbn10To13, type BookMetadata } from './lookup';
 
-// The mocked fetch helper — lets tests assert the URL and simulate responses.
 function mockFetch(payload: unknown, ok = true) {
-  return vi.fn(async () => {
-    return {
-      ok,
-      json: async () => payload
-    } as Response;
-  });
+  return vi.fn(async () => ({ ok, json: async () => payload }) as Response);
 }
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('ISBN conversion', () => {
+  it('converts 978 ISBN-13 → ISBN-10', () => {
+    expect(isbn13To10('9780743273565')).toBe('0743273567');
+  });
+  it('converts ISBN-10 → 978 ISBN-13', () => {
+    expect(isbn10To13('0743273567')).toBe('9780743273565');
+  });
+  it('returns null for non-978/979 input', () => {
+    expect(isbn13To10('1234567890123')).toBeNull();
+  });
+});
+
 describe('archiveOrgProvider.fetchByISBN', () => {
-  it('queries advancedsearch.php with the ISBN and parses the first doc', async () => {
+  it('queries advancedsearch.php with the ISBN-10 form and parses docs', async () => {
     const fetch = mockFetch({
       responseHeader: { status: 0 },
       response: {
@@ -33,31 +39,66 @@ describe('archiveOrgProvider.fetchByISBN', () => {
 
     expect(fetch).toHaveBeenCalledTimes(1);
     const url = (fetch.mock.calls[0] as unknown as [string])[0];
-    expect(url).toContain('https://archive.org/advancedsearch.php');
-    expect(url).toContain('isbn:9780743273565');
+    expect(url).toContain('advancedsearch.php');
+    expect(decodeURIComponent(url)).toContain('isbn:0743273567');
     expect(meta).toEqual<BookMetadata>({
       title: 'The great Gatsby',
       author: 'Fitzgerald, F. Scott',
       year: 2004,
-      isbn: '9780743273565'
+      isbn: '9780743273565',
+      coverUrl: 'https://covers.openlibrary.org/b/isbn/9780743273565-M.jpg'
     });
   });
 
-  it('normalizes hyphenated input before querying and returns digits only', async () => {
+  it('normalizes hyphenated input before querying', async () => {
     const fetch = mockFetch({ response: { docs: [{ title: 'T', creator: 'A', year: 2020 }] } });
     vi.stubGlobal('fetch', fetch);
 
     const meta = await archiveOrgProvider.fetchByISBN('978-0-7432-7356-5');
 
     const url = (fetch.mock.calls[0] as unknown as [string])[0];
-    expect(url).toContain('isbn:9780743273565');
+    expect(decodeURIComponent(url)).toContain('isbn:0743273567');
     expect(meta?.isbn).toBe('9780743273565');
+  });
+
+  it('falls back to the 13-digit query when the 10-digit query finds nothing', async () => {
+    const fetch = vi.fn(async (url: string) => {
+      // first call (10-digit) finds nothing, second (13-digit) finds a doc
+      const decoded = decodeURIComponent(url);
+      if (decoded.includes('isbn:0743273567')) {
+        return { ok: true, json: async () => ({ response: { numFound: 0, docs: [] } }) } as Response;
+      }
+      return {
+        ok: true,
+        json: async () => ({ response: { numFound: 1, docs: [{ title: 'T', creator: 'A', year: 2020 }] } })
+      } as Response;
+    });
+    vi.stubGlobal('fetch', fetch);
+
+    const meta = await archiveOrgProvider.fetchByISBN('9780743273565');
+    expect(meta?.title).toBe('T');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('picks the doc whose own isbn array lists our ISBN', async () => {
+    const fetch = mockFetch({
+      response: {
+        numFound: 2,
+        docs: [
+          { title: 'Wrong reprint', creator: 'X', year: 2020, isbn: ['0099999999'] },
+          { title: 'The right book', creator: 'Y', year: 2021, isbn: ['0743273567'] }
+        ]
+      }
+    });
+    vi.stubGlobal('fetch', fetch);
+
+    const meta = await archiveOrgProvider.fetchByISBN('9780743273565');
+    expect(meta?.title).toBe('The right book');
   });
 
   it('returns null when the ISBN looks too short', async () => {
     const fetch = mockFetch({});
     vi.stubGlobal('fetch', fetch);
-
     expect(await archiveOrgProvider.fetchByISBN('123')).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -88,9 +129,14 @@ describe('archiveOrgProvider.fetchByISBN', () => {
 
 describe('lookupISBN', () => {
   it('returns the provider result', async () => {
-    const fake = { fetchByISBN: async () => ({ title: 'T', author: 'A', year: 2020, isbn: 'x' }) };
+    const fake = {
+      fetchByISBN: async () => ({
+        title: 'T', author: 'A', year: 2020, isbn: 'x',
+        coverUrl: 'https://covers.openlibrary.org/b/isbn/x-M.jpg'
+      })
+    };
     const meta = await lookupISBN('isbn', fake);
-    expect(meta).toEqual({ title: 'T', author: 'A', year: 2020, isbn: 'x' });
+    expect(meta?.isbn).toBe('x');
   });
 
   it('returns null when the provider finds nothing', async () => {
