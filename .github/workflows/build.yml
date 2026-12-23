@@ -1,10 +1,16 @@
 # Build & security — builds the container image from this repo, scans it with
 # Trivy (SARIF → GitHub Security tab), generates an SBOM (GitHub Dependency
-# Graph), and fails the build on fixable CRITICAL/HIGH findings.
+# Graph), fails the build on fixable CRITICAL/HIGH findings, and publishes
+# the image to ghcr.io/danmanners/bookbound.
 #
 # All GitHub Actions are pinned to full-length commit SHAs (the strongest
 # pinning GitHub Actions supports); the Docker base images are pinned to
 # SHA256 digests in the Dockerfile (where SHA256 is the right primitive).
+#
+# Publishing note: the image is pushed only after the gate passes, so a
+# CRITICAL/HIGH finding blocks the publish. Auth is PACKAGES_TOKEN — a repo
+# secret (fine-grained PAT, write:packages). GITHUB_TOKEN does not reach
+# unlinked private packages, so the push needs this token, not the default.
 name: Build & secure
 
 on:
@@ -22,8 +28,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Local-only tag — the image is never pushed from CI.
-  IMAGE: bookbound
+  IMAGE: ghcr.io/danmanners/bookbound
 
 jobs:
   build-scan-publish:
@@ -41,7 +46,15 @@ jobs:
         with:
           bun-version: "1.5.0"
 
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: danmanners
+          password: ${{ secrets.PACKAGES_TOKEN }}
+
       - name: Build image
+        id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -112,8 +125,16 @@ jobs:
           path: dependency-results.sbom.json
           retention-days: 30
 
-      # Publishing is intentionally not a CI step: GITHUB_TOKEN cannot push to
-      # the private, unlinked ghcr.io package (403 — the token only reaches
-      # packages linked to this repo). To enable publishing: link the package
-      # to the repo in the UI, then restore the push below — or give CI a
-      # fine-grained PAT with write:packages (repo secret, login step restored).
+      # Publish AFTER the gate passes — a failed gate exits the job before
+      # this step runs and the image never reaches ghcr.
+      - name: Tag image for registry
+        id: tag
+        run: |
+          VERSION=$(jq -r .version package.json)
+          docker tag ${{ env.IMAGE }}:${{ github.sha }} ${{ env.IMAGE }}:${VERSION}
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Push image to ghcr
+        run: |
+          docker push ${{ env.IMAGE }}:${{ github.sha }}
+          docker push ${{ env.IMAGE }}:${{ steps.tag.outputs.version }}
