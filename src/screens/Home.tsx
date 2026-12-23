@@ -7,6 +7,7 @@ import { monthKey, isOverdue, isDueSoon } from '../lib/dates';
 import Cover from '../components/Cover';
 import SpiceBadge from '../components/SpiceBadge';
 import EmptyState from '../components/EmptyState';
+import SwipeRow from '../components/SwipeRow';
 
 function progressOf(book: Book): number {
   if (book.status === 'read') return 1;
@@ -187,6 +188,7 @@ export default function Home() {
         <ul className="flex flex-col gap-2">
           {recent.map((b) => (
             <li key={b.id}>
+              <SwipeRow book={b}>
               <Link
                 to={`/library/${b.id}`}
                 className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-2.5 transition-transform hover:scale-[1.01]"
@@ -201,6 +203,7 @@ export default function Home() {
                   {b.status}
                 </span>
               </Link>
+              </SwipeRow>
             </li>
           ))}
           {recent.length === 0 && (

@@ -8,6 +8,7 @@ import Cover from '../components/Cover';
 import RatingStars from '../components/RatingStars';
 import SpiceBadge from '../components/SpiceBadge';
 import EmptyState from '../components/EmptyState';
+import SwipeRow from '../components/SwipeRow';
 
 type SortKey = 'recent' | 'title' | 'rating' | 'author';
 
@@ -133,6 +134,7 @@ export default function Library() {
         <ul className="flex flex-col gap-2.5">
           {visible.map((b) => (
             <li key={b.id}>
+              <SwipeRow book={b}>
               <Link
                 to={`/library/${b.id}`}
                 className="group flex items-center gap-3 rounded-2xl border border-line bg-surface p-2.5 transition-all hover:scale-[1.01] hover:shadow-card focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/40"
@@ -153,6 +155,7 @@ export default function Library() {
                   </div>
                 </div>
               </Link>
+              </SwipeRow>
             </li>
           ))}
         </ul>
