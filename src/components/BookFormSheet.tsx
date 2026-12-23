@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { newId } from '../lib/model';
 import { Flame, ScanLine, Loader2, AlertTriangle, Trash2, Search } from 'lucide-react';
 import { useBookbound } from '../store/store';
@@ -137,6 +137,14 @@ export default function BookFormSheet({ open, onClose, book, remoteOwnerId, remo
   const [spiceLookupBusy, setSpiceLookupBusy] = useState(false);
   const [spiceResult, setSpiceResult] = useState<SpiceData | null>(null);
   const [spiceLookupError, setSpiceLookupError] = useState<string | null>(null);
+  // Scroll the banner into view once a lookup lands — the sheet content
+  // scrolls and the sticky footer can cover the strip.
+  const spiceStatusRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!spiceResult && !spiceLookupError) return;
+    const el = spiceStatusRef.current;
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [spiceResult, spiceLookupError]);
 
   const toggleTrope = (t: Trope) =>
     setForm((f) => ({
@@ -558,7 +566,42 @@ export default function BookFormSheet({ open, onClose, book, remoteOwnerId, remo
           <legend className="mb-1.5 text-xs font-semibold tracking-wide text-ink-soft uppercase">
             Spice <span className="font-normal normal-case text-ink-soft/80">(romance only)</span>
           </legend>
-          <div className="mb-2 flex items-center justify-between gap-2">
+
+          {/* The picker — the primary control, always visible at the top */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setField('spice', null)}
+              aria-label="Not romance"
+              className={`rounded-full px-2.5 py-1.5 text-xs font-semibold transition-all ${
+                form.spice === null ? 'bg-mocha text-cream shadow-sm' : 'border border-line bg-surface text-ink-soft hover:bg-ink/5'
+              }`}
+              aria-pressed={form.spice === null}
+            >
+              🫑
+            </button>
+            {SPICE_LEVELS.map((lvl) => (
+              <button
+                key={lvl}
+                type="button"
+                onClick={() => setField('spice', lvl)}
+                title={`${lvl}/5`}
+                aria-pressed={form.spice === lvl}
+                aria-label={`Spice level ${lvl} of 5`}
+                className={`flex h-10 items-center gap-1 rounded-full border px-2.5 transition-all ${
+                  form.spice === lvl
+                    ? 'border-flame bg-flame/15 text-flame shadow-sm'
+                    : 'border-line bg-surface text-ink-soft hover:border-flame/40'
+                }`}
+              >
+                <Flame className={`h-3.5 w-3.5 ${form.spice === lvl ? 'fill-flame' : ''}`} color={form.spice === lvl ? 'var(--color-flame)' : 'currentColor'} />
+                <span className="text-xs font-semibold">{lvl}</span>
+              </button>
+            ))}
+          </div>
+
+          {/* The lookup — real rating from readark.app, cached permanently */}
+          <div className="mt-2 flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => void runSpiceLookup()}
@@ -579,11 +622,11 @@ export default function BookFormSheet({ open, onClose, book, remoteOwnerId, remo
               via readark.app
             </a>
           </div>
-          {spiceLookupError ? (
-            <p className="mb-2 text-xs font-medium text-danger" role="alert">{spiceLookupError}</p>
-          ) : null}
+
+          {/* Result banner + error — below the lookup, never above the picker */}
+          <div ref={spiceStatusRef}>
           {spiceResult ? (
-            <div className="mb-2 rounded-xl border border-flame/40 bg-flame/10 p-3" role="status">
+            <div className="mt-2 rounded-xl border border-flame/40 bg-flame/10 p-3" role="status">
               <p className="text-xs font-semibold text-ink">
                 Readark rates <span className="text-flame">{spiceResult.title}</span>
                 {spiceResult.author ? ` by ${spiceResult.author}` : ''}
@@ -620,36 +663,9 @@ export default function BookFormSheet({ open, onClose, book, remoteOwnerId, remo
               </div>
             </div>
           ) : null}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setField('spice', null)}
-              aria-label="Not romance"
-              className={`rounded-full px-2.5 py-1.5 text-xs font-semibold transition-all ${
-                form.spice === null ? 'bg-mocha text-cream shadow-sm' : 'border border-line bg-surface text-ink-soft hover:bg-ink/5'
-              }`}
-              aria-pressed={form.spice === null}
-            >
-              🫑
-            </button>
-            {SPICE_LEVELS.map((lvl) => (
-              <button
-                key={lvl}
-                type="button"
-                onClick={() => setField('spice', lvl)}
-                title={`${lvl}/5`}
-                aria-pressed={form.spice === lvl}
-                aria-label={`Spice level ${lvl} of 5`}
-                className={`flex h-10 items-center gap-1 rounded-full border px-2.5 transition-all ${
-                  form.spice === lvl
-                    ? 'border-flame bg-flame/15 text-flame shadow-sm'
-                    : 'border-line bg-surface text-ink-soft hover:border-flame/40'
-                }`}
-              >
-                <Flame className={`h-3.5 w-3.5 ${form.spice === lvl ? 'fill-flame' : ''}`} color={form.spice === lvl ? 'var(--color-flame)' : 'currentColor'} />
-                <span className="text-xs font-semibold">{lvl}</span>
-              </button>
-            ))}
+          {spiceLookupError ? (
+            <p className="mt-2 text-xs font-medium text-danger" role="alert">{spiceLookupError}</p>
+          ) : null}
           </div>
         </fieldset>
 
