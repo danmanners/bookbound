@@ -1,27 +1,111 @@
 rules_version = '2';
 
-// Bookbound — Firestore security rules.
-// Deny by default. Per-user collections partitioned by request.auth.uid;
-// the client is never trusted for authorization. Any read/write not
-// explicitly allowed here fails. See spec §10 (Security).
+// Bookbound — Firestore security rules (spec §10).
+// Default deny. Per-user collections partitioned by request.auth.uid.
+// The client is NEVER trusted for authorization or data shape; every write
+// is validated here: required fields, types, clamps, and size caps.
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidBooksDoc() {
+      let d = request.resource.data;
+      return d.keys().hasAll(['id', 'title', 'author', 'genre', 'year', 'pages', 'tropes', 'status', 'progress', 'timesRead', 'createdAt'])
+        && d.id is string && d.id.size() <= 64
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 200
+        && d.author is string && d.author.size() <= 120
+        && d.genre is string && d.genre.size() <= 80
+        && d.year is number
+        && d.year >= 0 && d.year <= 2100
+        && d.pages is number && d.pages >= 0 && d.pages <= 20000
+        && d.progress is number && d.progress >= 0 && d.progress <= 1
+        && d.timesRead is number && d.timesRead >= 0 && d.timesRead <= 1000
+        && d.status in ['want', 'reading', 'read', 'reread']
+        && d.tropes is list && d.tropes.size() <= 20
+        && d.contentWarnings is list && d.contentWarnings.size() <= 20
+        && d.createdAt is string && d.createdAt.size() <= 40
+        && (!('rating' in d.data) || d.rating == null || (d.rating is number && d.rating >= 0 && d.rating <= 5))
+        && (!('spice' in d.data) || d.spice == null || (d.spice is number && d.spice >= 1 && d.spice <= 5))
+        && (!('isbn' in d.data) || d.isbn == null || (d.isbn is string && d.isbn.size() <= 32))
+        && (!('startedAt' in d.data) || d.startedAt == null || (d.startedAt is string && d.startedAt.size() <= 40))
+        && (!('finishedAt' in d.data) || d.finishedAt == null || (d.finishedAt is string && d.finishedAt.size() <= 40))
+        && (!('review' in d.data) || d.review is string && d.review.size() <= 4000)
+        && (!('notes' in d.data) || d.notes is string && d.notes.size() <= 8000)
+        && (!('cover' in d.data) || d.cover is map);
+    }
+
+    function isValidCopyDoc() {
+      let d = request.resource.data;
+      return d.keys().hasAll(['id', 'bookId', 'locationId', 'condition', 'status', 'createdAt'])
+        && d.id is string && d.id.size() <= 64
+        && d.bookId is string && d.bookId.size() <= 64
+        && d.locationId is string && d.locationId.size() <= 64
+        && d.condition in ['mint', 'good', 'fair', 'poor']
+        && d.status in ['owned', 'checked-out', 'lost']
+        && d.createdAt is string && d.createdAt.size() <= 40
+        && (!('borrower' in d.data) || d.borrower == null || (d.borrower is string && d.borrower.size() <= 120))
+        && (!('dueDate' in d.data) || d.dueDate == null || (d.dueDate is string && d.dueDate.size() <= 40));
+    }
+
+    function isValidLoanDoc() {
+      let d = request.resource.data;
+      return d.keys().hasAll(['id', 'copyId', 'kind', 'by', 'at'])
+        && d.id is string && d.id.size() <= 64
+        && d.copyId is string && d.copyId.size() <= 64
+        && d.kind in ['out', 'return', 'lost', 'note']
+        && d.by is string && d.by.size() <= 120
+        && d.at is string && d.at.size() <= 40
+        && (!('note' in d.data) || d.note == null || (d.note is string && d.note.size() <= 500));
+    }
+
+    function isValidLocationDoc() {
+      let d = request.resource.data;
+      return d.keys().hasAll(['id', 'name', 'room', 'capacity'])
+        && d.id is string && d.id.size() <= 64
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 80
+        && d.room is string && d.room.size() <= 80
+        && d.capacity is number && d.capacity >= 0 && d.capacity <= 10000;
+    }
+
+    function isValidSettingsDoc() {
+      let d = request.resource.data;
+      return d.keys().hasAll(['goalBooksPerMonth', 'goalPagesPerMonth'])
+        && d.goalBooksPerMonth is number && d.goalBooksPerMonth >= 0 && d.goalBooksPerMonth <= 60
+        && d.goalPagesPerMonth is number && d.goalPagesPerMonth >= 0 && d.goalPagesPerMonth <= 100000;
+    }
+
     match /users/{userId}/books/{bookId} {
-      allow read, write: if request.auth != null
-        && request.auth.uid == userId;
+      allow read: if isOwner(userId);
+      allow write: if isOwner(userId) && isValidBooksDoc();
     }
+
     match /users/{userId}/copies/{copyId} {
-      allow read, write: if request.auth != null
-        && request.auth.uid == userId;
+      allow read: if isOwner(userId);
+      allow write: if isOwner(userId) && isValidCopyDoc();
     }
+
     match /users/{userId}/loans/{loanId} {
-      allow read, write: if request.auth != null
-        && request.auth.uid == userId;
+      allow read: if isOwner(userId);
+      allow write: if isOwner(userId) && isValidLoanDoc();
     }
+
+    match /users/{userId}/locations/{locationId} {
+      allow read: if isOwner(userId);
+      allow write: if isOwner(userId) && isValidLocationDoc();
+    }
+
     match /users/{userId}/settings/{settingId} {
-      allow read, write: if request.auth != null
-        && request.auth.uid == userId;
+      allow read: if isOwner(userId);
+      allow write: if isOwner(userId) && isValidSettingsDoc();
     }
+
     // Everything else is denied — default deny.
     match /{document=**} {
       allow read, write: if false;

@@ -74,7 +74,7 @@ export interface Book {
   rating: number | null; // null = unrated, 0 = rated zero
   review: string;
   notes: string;
-  progress: number; // 0–100 (percent of pages read)
+  progress: number; // 0–1 fraction of pages read (clamped everywhere)
   startedAt: string | null; // ISO
   finishedAt: string | null; // ISO
   timesRead: number;
