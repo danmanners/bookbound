@@ -71,6 +71,30 @@ podman run -d --name bookbound-web -p 0.0.0.0:8080:8080 bookbound:0.2.0
 
 **Contract:** non-root, port **8080**, `/healthz` → `200 ok`, SPA fallback to `index.html` for unmatched routes, `Content-Security-Policy` / `X-Frame-Options` / `no-referrer` / `camera=(self)` headers, immutable caching on fingerprinted `/assets/*`, no-cache on the shell. Barcode scanning needs a secure context — HTTPS via the k8s ingress in production (localhost in dev is exempt).
 
+## CI / GitHub Actions
+
+Two workflows run on every push/PR/dispatch:
+
+- **`security.yml`** — repo gates: gitleaks secret scan + `bun pm scan` deps.
+- **`build.yml`** — builds the container image (with the public-by-design
+  Firebase client config from repo variables), Trivy-scans it, uploads the
+  SARIF to the Security tab, fails on fixable CRITICAL/HIGH, generates an
+  SBOM to the GitHub Dependency Graph + kept as a 30-day artifact.
+
+Every action is pinned to a full commit SHA; the Docker base images are pinned
+to SHA256 digests in the Dockerfile. Trivy also runs both a report scan (all
+severities, report-only) and a gate scan (fixable CRITICAL/HIGH → exit 1).
+
+CI needs repo variables (**Settings → Secrets and variables → Actions →
+Variables**) — public-by-design client config, not secrets: `VITE_FIREBASE_API_KEY`,
+`VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID`, `VITE_FIREBASE_AUTH_DOMAIN`,
+`VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`,
+`VITE_FIREBASE_RECAPTCHA_KEY`. Without them the build stays local-only.
+
+Publishing the image is intentionally NOT in CI: GITHUB_TOKEN cannot push to
+the private ghcr.io package (403) — that step needs a PAT with
+`write:packages`. The deploy itself is a GitOps step in the labops repo.
+
 ## Status
 
 | Milestone | Status |
