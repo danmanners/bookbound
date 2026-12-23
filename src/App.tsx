@@ -6,6 +6,8 @@ import { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Shell from './components/Shell';
 import ScrollToTop from './components/ScrollToTop';
+import SyncBridge from './components/SyncBridge';
+import { AuthProvider } from './lib/auth';
 
 const Home = lazy(() => import('./screens/Home'));
 const Library = lazy(() => import('./screens/Library'));
@@ -14,6 +16,7 @@ const Discover = lazy(() => import('./screens/Discover'));
 const Shelves = lazy(() => import('./screens/Shelves'));
 const Stats = lazy(() => import('./screens/Stats'));
 const Settings = lazy(() => import('./screens/Settings'));
+const AuthScreen = lazy(() => import('./screens/AuthScreen'));
 
 function LoadingScreen() {
   return (
@@ -29,21 +32,25 @@ function LoadingScreen() {
 export default function App() {
   return (
     <BrowserRouter>
-      <ScrollToTop />
-      <Shell>
-        <Suspense fallback={<LoadingScreen />}>
-          <Routes>
-            <Route index element={<Home />} />
-            <Route path="library" element={<Library />} />
-            <Route path="library/:id" element={<BookDetail />} />
-            <Route path="discover" element={<Discover />} />
-            <Route path="shelves" element={<Shelves />} />
-            <Route path="stats" element={<Stats />} />
-            <Route path="settings" element={<Settings />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </Suspense>
-      </Shell>
+      <AuthProvider>
+        <SyncBridge />
+        <ScrollToTop />
+        <Shell>
+          <Suspense fallback={<LoadingScreen />}>
+            <Routes>
+              <Route index element={<Home />} />
+              <Route path="library" element={<Library />} />
+              <Route path="library/:id" element={<BookDetail />} />
+              <Route path="discover" element={<Discover />} />
+              <Route path="shelves" element={<Shelves />} />
+              <Route path="stats" element={<Stats />} />
+              <Route path="settings" element={<Settings />} />
+              <Route path="auth" element={<AuthScreen />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
+        </Shell>
+      </AuthProvider>
     </BrowserRouter>
   );
 }

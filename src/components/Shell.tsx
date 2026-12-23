@@ -11,6 +11,8 @@ import {
   Settings,
   type LucideIcon
 } from 'lucide-react';
+import { useAuth } from '../lib/authContext';
+import { useSyncStatus } from '../lib/syncState';
 
 interface Tab {
   to: string;
@@ -40,6 +42,25 @@ function Brand() {
         </span>
       </span>
     </NavLink>
+  );
+}
+
+function SyncChip() {
+  const { user, configured } = useAuth();
+  const syncPhase = useSyncStatus((s) => s.phase);
+  if (!configured || !user) return null;
+  const map = {
+    connecting: { label: 'Syncing…', dot: 'bg-caramel' },
+    synced: { label: 'Synced', dot: 'bg-sage' },
+    error: { label: 'Sync error', dot: 'bg-danger' },
+    local: { label: 'Local', dot: 'bg-ink/30' }
+  } as const;
+  const { label, dot } = map[syncPhase as keyof typeof map] ?? { label: 'Local', dot: 'bg-ink/30' };
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-cream px-2.5 py-1 text-[10px] font-semibold text-ink-soft" role="status" aria-live="polite">
+      <span className={`h-1.5 w-1.5 rounded-full ${dot}${syncPhase === 'connecting' ? ' animate-pulse' : ''}`} />
+      {label}
+    </span>
   );
 }
 
@@ -108,6 +129,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             </NavLink>
           ))}
         </nav>
+        <div className="mb-2 px-1"><SyncChip /></div>
         <NavLink
           to="/settings"
           className={({ isActive }) =>
@@ -128,13 +150,16 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         <header className="sticky top-0 z-20 border-b border-line bg-cream/85 backdrop-blur lg:hidden">
           <div className="flex items-center justify-between gap-2 px-4 py-3">
             <Brand />
-            <NavLink
-              to="/settings"
-              aria-label="Settings"
-              className="flex h-10 w-10 items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-ink/5 hover:text-ink"
-            >
-              <Settings className="h-5 w-5" />
-            </NavLink>
+            <div className="flex items-center gap-2">
+              <SyncChip />
+              <NavLink
+                to="/settings"
+                aria-label="Settings"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-ink/5 hover:text-ink"
+              >
+                <Settings className="h-5 w-5" />
+              </NavLink>
+            </div>
           </div>
         </header>
 
