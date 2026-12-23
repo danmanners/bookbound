@@ -12,7 +12,7 @@ three tools into one app:
 | Pillar | Analogy | What it gives you |
 |---|---|---|
 | **A. Library tracking** | Goodreads | Shelves (want to read / reading / read / re-read), 5-star ratings, reviews & notes, reading progress, reading goals, stats |
-| **B. Romance discovery** | romance.io | Trope-tagged romance novels, a swipe-style deck (right = want-to-read, left = pass), and pairing suggestions — "what else pairs with what you've read" |
+| **B. Romance discovery** | romance.io | Spice-flame rated (1–5), trope-tagged romance novels, a swipe-style deck (right = want-to-read, left = pass), and pairing suggestions — "what else pairs with what you've read" |
 | **C. Physical library** | Shelf manager | Where physical copies live (rooms/shelves with capacity), conditions, checkout/return tracking for borrowers, overdue alerts |
 
 One app, three lenses on the same collection. Everything is client-side in v1:
@@ -35,16 +35,39 @@ books, tracks what they read, and leans into romance novels. Personal scale
   cover, rating (0–5), status (`want` / `reading` / `read` / `reread`), review,
   notes, progress (`currentPage`), `startedAt` / `finishedAt`, `timesRead`
 - **Library screen**: live search, status filter chips, genre filter, sort
-  (recent / title / rating / author), per-book status dot, rating stars, trope tags
-- **Book detail sheet**: edit every field, interactive star rating, review editor,
-  physical copies for that book, loan history, notes
-- **Home**: greeting, currently-reading card with progress bar and a " +10 pages "
-  quick action, this-month reading goal ring, streak summary, recent additions,
-  loan alerts (overdue/due soon)
+  (recent / title / rating / author), per-book status dot, rating stars, trope tags,
+  **flame badge** (romance titles), optional max-spice filter
+- **Book detail sheet**: edit every field, interactive star rating, spice
+  picker (flames), review editor, content-warnings editor (kept distinct from
+  spice), physical copies for that book, loan history, notes
+- **Home**: greeting, currently-reading card with progress bar, **flame badge**
+  (romance titles) and a " +10 pages " quick action, this-month reading goal
+  ring, streak summary, recent additions, loan alerts (overdue/due soon)
 - **Goals**: books-read-per-month and pages-per-month targets, persisted
 
 ### Pillar B — Romance discovery
 
+- **Spice Counter** (romance.io's flame scale, 1–5): every romance-eligible
+  title carries a spice rating — the single most useful signal in romance
+  discovery. Each level is named and described so the number never hides what
+  it means:
+  1. **Glimpses & kisses** — meaningful glances, maybe a kiss; no sex on or
+     off page
+  2. **Behind closed doors** — intimate scene occurs, reader is not present
+  3. **Open door** — reader-present intimate scene, euphemistic language for
+     acts and body parts
+  4. **Explicit open door** — ≥2 intimate scenes, explicit language, variety
+     of sexual acts
+  5. **Explicit & plentiful** — several explicit scenes, variety of acts,
+     throughout the book
+  **UI treatment**: a `SpiceBadge` / `FlameScale` component renders the 1–5
+  flames (filled vs. hollow) with the level label on hover/focus; flames — not
+  hearts — are the romance motif. Spice is **filterable and sortable** across
+  Discover (max-spice slider/chips) and Library/Stats, so a reader who only
+  wants 1–2 falls out of the deck cleanly. Spice is shown **separately from
+  content warnings** — it tells you about explicitness/frequency, never about
+  what else happens in the book (dubcon, captivity, violence, grief); the
+  detail sheet lists both, deliberately distinct.
 - **Trope taxonomy** (romance-first, inclusive): Enemies to Lovers, Forced
   Proximity, Billionaire / Wealthy, Slow Burn, Fake Dating, Forbidden, Second
   Chance, Grumpy / Sunshine, Academic, Family / Mafia, Business, Redemption
@@ -73,8 +96,9 @@ books, tracks what they read, and leans into romance novels. Personal scale
 ### Cross-cutting
 
 - **Stats screen**: reads-per-month bar chart (last 6 months), reading streak,
-  genre mix (donut), rating histogram, trope counts, goal progress — all from
-  recorded data, no imports needed
+  genre mix (donut), rating histogram, trope counts, **spice distribution**
+  (count of books per flame level, romance titles only), goal progress — all
+  from recorded data, no imports needed
 - **Search** across title/author/genre (global, from Home)
 - **Export / import** full JSON backup (settings): data never leaves the device
 - **Settings**: reset to demo data, export, import; app version
@@ -95,6 +119,8 @@ interface Book {
   status: BookStatus; rating: number | null; review: string; notes: string;
   progress: number; startedAt: string | null; finishedAt: string | null;
   timesRead: number; createdAt: string;
+  spice: 1 | 2 | 3 | 4 | 5 | null;   // romance.io flame scale; null for non-romance
+  contentWarnings: string[];        // e.g. "violence", "captivity" — shown apart from spice
 }
 
 interface Copy {
@@ -124,7 +150,7 @@ images to fetch, works offline, looks designed.
 | `/` | Home (goal ring, current reading, alerts, recent) |
 | `/library` | Library list (search/filters/sort) |
 | `/library/:id` | Book detail sheet / page |
-| `/discover` | Swipe deck + pairing panel |
+| `/discover` | Swipe deck + spice filter + pairing panel |
 | `/shelves` | Physical library manager |
 | `/stats` | Charts & numbers |
 | `/settings` | Settings / export / reset |
@@ -201,6 +227,9 @@ Stats) with safe-area padding; FAB for Add Book.
 - Warm paper background (`#f6f1e8`), ink text (`#211d18`), berry accent
   (`#a03048`, romance), gold (`#c98a2d`), sage, slate-muted
 - Fraunces (display) + Inter (body), system-fallback stacks
+- Spice motif: 1–5 orange flames (`#d6562a` filled / muted hollow) for romance
+  titles — flame counts, never hearts; romance identity reads as heat, not
+  decoration
 - Status palette: want = sky, reading = amber, read = emerald, reread = violet
 - `.md` cards, rounded-2xl, 1px ink/10 borders, soft shadows
 - Reduced-motion respected; animations are transform/opacity only
@@ -228,7 +257,8 @@ Stats) with safe-area padding; FAB for Add Book.
 - **M1** scaffold: bun, Vite 8, Tailwind 4, TS 6, ESLint 10, Vitest, PWA shell, README
 - **M2** Pillar A library: model, seed, Home, Library, Detail, Settings (export/import)
 - **M3** Pillar C: copies/locations, Shelves, loans (+overdue alerts on Home)
-- **M4** Pillar B: discovery pool, swipe deck, pairing
+- **M4** Pillar B: discovery pool, swipe deck, pairing, **Spice Counter**
+  (flame scale + filter + badges + spice distribution in stats)
 - **M5** Stats + streak/goals + polish
 - **M6** PWA polish + container build + smoke test (port 8080, `/healthz`)
 - **M7** QA pass, README, final commit — Kubernetes manifests afterwards
