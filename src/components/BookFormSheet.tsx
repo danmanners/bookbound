@@ -301,12 +301,13 @@ export default function BookFormSheet({ open, onClose, book }: BookFormSheetProp
             <button
               type="button"
               onClick={() => setField('spice', null)}
+              aria-label="Not romance"
               className={`rounded-full px-2.5 py-1.5 text-xs font-semibold transition-all ${
                 form.spice === null ? 'bg-mocha text-cream shadow-sm' : 'border border-line bg-surface text-ink-soft hover:bg-ink/5'
               }`}
               aria-pressed={form.spice === null}
             >
-              Not romance
+              🫑
             </button>
             {SPICE_LEVELS.map((lvl) => (
               <button
