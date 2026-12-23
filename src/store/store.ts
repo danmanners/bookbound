@@ -78,6 +78,12 @@ export interface BookboundActions {
   resetToDemo: () => void;
   /** Wipe untouched demo content; never touches user data or settings. */
   flushLocalDemoData: () => void;
+  /**
+   * Wipe all library content (books/copies/loans/locations/discover/dismissed)
+   * but keep the user's settings. Used by signed-in users — resetting to the
+   * demo seed would re-add fake data to their synced account.
+   */
+  clearLibrary: () => void;
 }
 
 type StoreState = Envelope & { isDemoSeed: boolean } & BookboundActions;
@@ -297,6 +303,18 @@ export const useBookbound = create<StoreState>()(
           discoverPool: [],
           dismissed: [],
           // Keep the user's settings — flushing is about content, not goals.
+          settings: s.settings
+        })),
+      clearLibrary: () =>
+        set((s) => ({
+          isDemoSeed: false,
+          books: [],
+          copies: [],
+          loanEvents: [],
+          locations: [],
+          discoverPool: [],
+          dismissed: [],
+          // Keep the user's settings — clearing is about content, not goals.
           settings: s.settings
         }))
     }),

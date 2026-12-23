@@ -9,6 +9,7 @@ export default function Settings() {
   const exportJSON = useBookbound((s) => s.exportJSON);
   const importJSON = useBookbound((s) => s.importJSON);
   const resetToDemo = useBookbound((s) => s.resetToDemo);
+  const clearLibrary = useBookbound((s) => s.clearLibrary);
   const books = useBookbound((s) => s.books);
   const locations = useBookbound((s) => s.locations);
   const copies = useBookbound((s) => s.copies);
@@ -56,6 +57,12 @@ export default function Settings() {
     if (!window.confirm('Reset to demo data? This replaces your books, copies, and settings with the demo collection. Export first (above) if you want to keep anything.')) return;
     resetToDemo();
     show('ok', 'Reset to demo data.');
+  };
+
+  const doClear = () => {
+    if (!window.confirm('Clear your library? This deletes your books, copies, loans, and shelves — locally and in your cloud account. Export first (above) if you want a backup.')) return;
+    clearLibrary();
+    show('ok', 'Library cleared.');
   };
 
   const saveGoals = () => {
@@ -237,15 +244,32 @@ export default function Settings() {
         </p>
       </section>
 
-      {/* Reset */}
+      {/* Reset / clear — demo data is guest-only; signed-in users clear instead */}
       <section className="rounded-2xl border border-danger/30 bg-danger/5 p-4">
-        <h2 className="mb-2 flex items-center gap-2 font-display text-lg font-semibold text-danger">
-          <RefreshCw className="h-5 w-5" /> Reset to demo data
-        </h2>
-        <p className="text-sm text-ink-soft">Wipe your collection and start fresh with the seeded demo library.</p>
-        <button type="button" onClick={doReset} className="mt-3 h-11 w-full rounded-xl border border-danger/40 bg-surface text-sm font-semibold text-danger hover:bg-danger/10">
-          Reset to demo data
-        </button>
+        {user ? (
+          <>
+            <h2 className="mb-2 flex items-center gap-2 font-display text-lg font-semibold text-danger">
+              <RefreshCw className="h-5 w-5" /> Clear my library
+            </h2>
+            <p className="text-sm text-ink-soft">
+              Delete every book, copy, loan, and shelf from this device and your cloud — settings are kept.
+              Demo data is never seeded into your account. Export first (above) if you want a backup.
+            </p>
+            <button type="button" onClick={doClear} className="mt-3 h-11 w-full rounded-xl border border-danger/40 bg-surface text-sm font-semibold text-danger hover:bg-danger/10">
+              Clear my library
+            </button>
+          </>
+        ) : (
+          <>
+            <h2 className="mb-2 flex items-center gap-2 font-display text-lg font-semibold text-danger">
+              <RefreshCw className="h-5 w-5" /> Reset to demo data
+            </h2>
+            <p className="text-sm text-ink-soft">Wipe your collection and start fresh with the seeded demo library.</p>
+            <button type="button" onClick={doReset} className="mt-3 h-11 w-full rounded-xl border border-danger/40 bg-surface text-sm font-semibold text-danger hover:bg-danger/10">
+              Reset to demo data
+            </button>
+          </>
+        )}
       </section>
 
       <p className="px-1 pb-4 text-center text-xs text-ink-soft">

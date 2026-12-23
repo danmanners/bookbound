@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion, useAnimationControls } from 'framer-motion';
 import { Flame, RotateCcw, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import { useBookbound } from '../store/store';
+import { useAuth } from '../lib/authContext';
 import type { DiscoverCard } from '../lib/model';
 import { SPICE_LEVELS } from '../lib/model';
 import SpiceBadge from '../components/SpiceBadge';
@@ -17,6 +18,7 @@ export default function Discover() {
   const dismissCard = useBookbound((s) => s.dismissCard);
   const addBookFromDiscover = useBookbound((s) => s.addBookFromDiscover);
   const resetDiscoverPool = useBookbound((s) => s.resetDiscoverPool);
+  const { user } = useAuth();
 
   const [maxSpice, setMaxSpice] = useState<number | null>(null); // null = any
 
@@ -88,15 +90,17 @@ export default function Discover() {
           <p className="text-xs font-semibold tracking-[0.18em] text-caramel uppercase">Pillar B</p>
           <h1 className="mt-1 font-display text-3xl font-semibold text-ink">Discover</h1>
         </div>
-        <button
-          type="button"
-          onClick={resetDiscoverPool}
-          title="Reset the discovery pool"
-          aria-label="Reset the discovery pool"
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-surface text-ink-soft hover:text-ink hover:border-caramel"
-        >
-          <RotateCcw className="h-4.5 w-4.5" />
-        </button>
+        {!user && (
+          <button
+            type="button"
+            onClick={resetDiscoverPool}
+            title="Reset the discovery pool"
+            aria-label="Reset the discovery pool"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-surface text-ink-soft hover:text-ink hover:border-caramel"
+          >
+            <RotateCcw className="h-4.5 w-4.5" />
+          </button>
+        )}
       </header>
 
       {/* spice filter */}
@@ -243,9 +247,11 @@ export default function Discover() {
               : 'Swipe cards off the deck to keep the queue moving.'
           }
           action={
-            <button type="button" onClick={resetDiscoverPool} className="inline-flex h-11 items-center gap-2 rounded-xl bg-mocha px-5 text-sm font-semibold text-cream">
-              <RotateCcw className="h-4 w-4" /> Reset the pool
-            </button>
+            !user ? (
+              <button type="button" onClick={resetDiscoverPool} className="inline-flex h-11 items-center gap-2 rounded-xl bg-mocha px-5 text-sm font-semibold text-cream">
+                <RotateCcw className="h-4 w-4" /> Reset the pool
+              </button>
+            ) : undefined
           }
         />
       )}
