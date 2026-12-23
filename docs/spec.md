@@ -199,6 +199,11 @@ UI: shell, Cover, RatingStars, Sheet, Stat, Charts), `screens/` (one file per
 route), `test/` (vitest). Pure logic in `lib/` is unit-tested; the store is
 tested via actions. Charts are hand-rolled SVG (no chart library).
 
+**Infrastructure:** `infra/` (OpenTofu/Terraform) — the Firebase backend (GCP
+project, Firestore, App Check enforcement) — applied via **Terrakube**, never
+locally. Terraform config lives in the repo; state stays in Terrakube. See
+§11 and `docs/terrakube.md`.
+
 **PWA:** standalone display, theme colors (`#3b2718` espresso, background
 `#f3e8d7`), generated icons (SVG → PNGs incl. maskable), `generateSW`,
 `autoUpdate`, precache the shell. Offline works from first load.
@@ -455,12 +460,28 @@ The cheapest honest way to make data real, with zero k8s-side data plane:
 - **Self-hosted Postgres in k8s** — max control, most ops: StatefulSet + PVC +
   service + migrations + TLS for ingress; unnecessary for personal scale.
 
+### Infrastructure as code (Firebase)
+
+The M8 Firebase backend is written in OpenTofu/Terraform — not applied by
+hand from the console. `infra/` (in this repo) is the source of truth:
+GCP project, Firestore services, the Firestore default database
+(**delete-protected**, `ABORT` deletion policy), and App Check enforcement for
+Firestore and Auth. Applied by **Terrakube** (VCS-connected, see
+`docs/terrakube.md`), with state stored by Terrakube, not in the repo.
+
+What Terraform does NOT deploy (kept as console/CLI steps, documented in
+`infra/README.md`): Firebase Auth sign-in providers, App Check reCAPTCHA site
+keys, and the Firestore security rules file — deployed separately
+(`firebase deploy --only firestore:rules`). Credentials for the executor live
+in Terrakube's own credential store, never in the repo.
+
 ### Shape of the work (post-MVP, not built)
 
-- **M8**: Firebase project + Auth (email/password or magic link), Firestore
-  per-user collections + security rules, sync from localStorage (one-time
-  upload of the existing collection on first sign-in, then live sync),
-  Settings sign-in/out, sync-status indicator in the shell
+- **M8**: Firebase project via Terraform (`infra/`, applied via Terrakube) +
+  Auth (email/password or magic link), Firestore per-user collections +
+  security rules, sync from localStorage (one-time upload of the existing
+  collection on first sign-in, then live sync), Settings sign-in/out,
+  sync-status indicator in the shell
 - **M9**: Google SSO — one provider checkbox + Google Cloud OAuth client
   **ID** via the SPA's public-client/PKCE flow (consent screen + authorized
   redirect URI; **no client secret in the browser**), no new architecture
@@ -492,11 +513,12 @@ The cheapest honest way to make data real, with zero k8s-side data plane:
 
 **TODO (post-MVP, after M7) — see §11 for the persistence decision:**
 
-- **M8** Actually-persistent data (TODO): Firebase project (Firestore +
-  Firebase Auth), per-user collections + security rules, email/password or
-  email-link sign-in, localStorage → Firestore sync (one-time upload on first
-  sign-in, then `onSnapshot` live sync), Settings sign-in/out, sync-status
-  indicator in the shell
+- **M8** Actually-persistent data (TODO): Firebase project via Terraform
+  (`infra/`, applied via Terrakube), Firestore + Firebase Auth, per-user
+  collections + security rules, email/password or email-link sign-in,
+  localStorage → Firestore sync (one-time upload on first sign-in, then
+  `onSnapshot` live sync), Settings sign-in/out, sync-status indicator in
+  the shell
 - **M9** Google SSO (TODO): enable the Google provider in Firebase Auth, pick
   a Google Cloud OAuth client **ID** (public client — PKCE flow, authorized
   redirect URI + consent screen; no OAuth secret in the browser), link/unlink

@@ -1,0 +1,14 @@
+# Terraform state and plans never live in the repo — Terrakube stores state.
+# .terraform.lock.hcl is committed on purpose for reproducible init.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+.terraformrc
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+terraform.tfvars
+*.auto.tfvars

@@ -1,0 +1,5 @@
+# EXAMPLE ONLY — never commit the real .tfvars (gitignored).
+# project_id        = "bookbound-prod"
+# location_id       = "nam5"
+# create_project    = true
+# app_check_enforcement = "ENFORCED"

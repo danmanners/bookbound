@@ -1,0 +1,30 @@
+rules_version = '2';
+
+// Bookbound — Firestore security rules.
+// Deny by default. Per-user collections partitioned by request.auth.uid;
+// the client is never trusted for authorization. Any read/write not
+// explicitly allowed here fails. See spec §10 (Security).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId}/books/{bookId} {
+      allow read, write: if request.auth != null
+        && request.auth.uid == userId;
+    }
+    match /users/{userId}/copies/{copyId} {
+      allow read, write: if request.auth != null
+        && request.auth.uid == userId;
+    }
+    match /users/{userId}/loans/{loanId} {
+      allow read, write: if request.auth != null
+        && request.auth.uid == userId;
+    }
+    match /users/{userId}/settings/{settingId} {
+      allow read, write: if request.auth != null
+        && request.auth.uid == userId;
+    }
+    // Everything else is denied — default deny.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
