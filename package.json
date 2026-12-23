@@ -1,6 +1,6 @@
 {
   "name": "bookbound",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "private": true,
   "type": "module",
   "description": "Mobile-first, installable PWA for book management \u2014 library tracking, romance discovery, and a physical library manager in one app.",
