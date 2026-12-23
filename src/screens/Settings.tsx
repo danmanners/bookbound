@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, Upload, RefreshCw, BookOpen, Settings as SettingsIcon, Info, User, LogOut, LogIn } from 'lucide-react';
+import { Download, Upload, RefreshCw, BookOpen, Settings as SettingsIcon, Info, User, LogOut, LogIn, UserPlus } from 'lucide-react';
 import { useBookbound } from '../store/store';
 import { useAuth } from '../lib/authContext';
 import { useSyncStatus } from '../lib/syncState';
@@ -96,6 +96,68 @@ export default function Settings() {
         </div>
       )}
 
+      {/* Account & sync */}
+      <section className="rounded-2xl border border-line bg-surface p-4">
+        <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-semibold text-ink">
+          <User className="h-5 w-5 text-caramel" /> Account
+        </h2>
+        {!configured ? (
+          <p className="text-sm text-ink-soft">
+            Sign-in is not available — Firebase is not configured for this build. Your library stays
+            fully local on this device. Set the <code className="rounded bg-cream px-1 py-0.5 text-xs">VITE_FIREBASE_*</code> env
+            vars (see <code className="rounded bg-cream px-1 py-0.5 text-xs">.env.example</code>) to enable accounts and sync.
+          </p>
+        ) : authLoading ? (
+          <p className="text-sm text-ink-soft">Checking your account…</p>
+        ) : user ? (
+          <div className="flex flex-col gap-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-ink">{user.email ?? user.uid}</p>
+                <p className="mt-0.5 text-xs text-ink-soft">
+                  Sync:{' '}
+                  <span className={syncPhase === 'error' ? 'text-danger' : 'text-sage'}>{syncLabel}</span>
+                </p>
+                {syncPhase === 'error' && syncMessage && (
+                  <p className="mt-1 text-xs text-danger">{syncMessage}</p>
+                )}
+                {syncPhase === 'synced' && (
+                  <p className="mt-1 text-xs text-ink-soft">Your library is synced to Firestore.</p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={signOut}
+                className="flex h-10 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink hover:bg-ink/5"
+              >
+                <LogOut className="h-3.5 w-3.5" /> Sign out
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <p className="text-sm text-ink-soft">
+              Sign in to sync your library across devices. Without an account, your library stays on this device.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <Link
+                to="/auth"
+                className="flex h-11 items-center justify-center gap-2 rounded-xl bg-mocha text-sm font-semibold text-cream"
+              >
+                <LogIn className="h-4 w-4" /> Sign in
+              </Link>
+              <Link
+                to="/auth?mode=create"
+                className="flex h-11 items-center justify-center gap-2 rounded-xl border border-caramel/50 bg-caramel/10 text-sm font-semibold text-caramel"
+              >
+                <UserPlus className="h-4 w-4" /> Create account
+              </Link>
+            </div>
+          </div>
+        )}
+      </section>
+
+
       {/* About / stats line */}
       <section className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-4">
         <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-mocha text-cream">
@@ -141,59 +203,6 @@ export default function Settings() {
         <button type="button" onClick={saveGoals} className="mt-3 h-11 w-full rounded-xl bg-mocha text-sm font-semibold text-cream">
           Save goals
         </button>
-      </section>
-
-      {/* Account & sync */}
-      <section className="rounded-2xl border border-line bg-surface p-4">
-        <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-semibold text-ink">
-          <User className="h-5 w-5 text-caramel" /> Account
-        </h2>
-        {!configured ? (
-          <p className="text-sm text-ink-soft">
-            Sign-in is not available — Firebase is not configured for this build. Your library stays
-            fully local on this device. Set the <code className="rounded bg-cream px-1 py-0.5 text-xs">VITE_FIREBASE_*</code> env
-            vars (see <code className="rounded bg-cream px-1 py-0.5 text-xs">.env.example</code>) to enable accounts and sync.
-          </p>
-        ) : authLoading ? (
-          <p className="text-sm text-ink-soft">Checking your account…</p>
-        ) : user ? (
-          <div className="flex flex-col gap-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-ink">{user.email ?? user.uid}</p>
-                <p className="mt-0.5 text-xs text-ink-soft">
-                  Sync:{' '}
-                  <span className={syncPhase === 'error' ? 'text-danger' : 'text-sage'}>{syncLabel}</span>
-                </p>
-                {syncPhase === 'error' && syncMessage && (
-                  <p className="mt-1 text-xs text-danger">{syncMessage}</p>
-                )}
-                {syncPhase === 'synced' && (
-                  <p className="mt-1 text-xs text-ink-soft">Your library is synced to Firestore.</p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={signOut}
-                className="flex h-10 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink hover:bg-ink/5"
-              >
-                <LogOut className="h-3.5 w-3.5" /> Sign out
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2">
-            <p className="text-sm text-ink-soft">
-              Sign in to sync your library across devices. Without an account, your library stays on this device.
-            </p>
-            <Link
-              to="/auth"
-              className="flex h-11 items-center justify-center gap-2 rounded-xl bg-mocha text-sm font-semibold text-cream"
-            >
-              <LogIn className="h-4 w-4" /> Sign in
-            </Link>
-          </div>
-        )}
       </section>
 
       {/* Backup / restore */}

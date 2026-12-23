@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { User } from 'firebase/auth';
 import { getFirebaseBundle, isFirebaseConfigured } from './firebase';
 import { AuthContext, type SignInResult } from './authContext';
+import { useBookbound } from '../store/store';
 
 function friendlyAuthError(err: unknown): string {
   const code = (err as { code?: string })?.code;
@@ -89,6 +90,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const bundle = await getFirebaseBundle();
       const { createUserWithEmailAndPassword } = await import('firebase/auth');
       await createUserWithEmailAndPassword(bundle.auth, email, password);
+      // Fresh account — start clean. If the local library is untouched demo
+      // content, wipe it so it doesn't upload to the new account. Real local
+      // edits are kept and pushed by the first-upload flow (spec §11).
+      if (useBookbound.getState().isDemoSeed) {
+        useBookbound.getState().flushLocalDemoData();
+      }
       return { ok: true };
     } catch (err) {
       return { ok: false, error: friendlyAuthError(err) };

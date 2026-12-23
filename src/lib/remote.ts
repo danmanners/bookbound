@@ -37,6 +37,12 @@ function currentLocalSnapshot(): LocalSnapshot {
 }
 
 export async function startSync(uid: string, log: (msg: string) => void): Promise<SyncHandle> {
+  // Safety net: a freshly created account may not have flushed yet (race
+  // between the sign-up handler and this sync). Wipe untouched demo content
+  // before anything else reads the store — never before probing the remote.
+  if (useBookbound.getState().isDemoSeed) {
+    useBookbound.getState().flushLocalDemoData();
+  }
   const bundle = await getFirebaseBundle();
   const [{ collection, doc, setDoc, deleteDoc, onSnapshot, getDoc }] = await Promise.all([
     import('firebase/firestore')

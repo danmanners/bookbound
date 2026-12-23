@@ -1,5 +1,8 @@
 /**
- * Metadata lookup for a scanned ISBN — Archive.org's keyless, CORS-open search.
+ * Metadata lookup for a scanned ISBN — Archive.org's keyless, CORS-open
+ * search (advancedsearch.php — the legacy /services/search/v1/books.json
+ * endpoint is dead and returns 404).
+ *
  * Mockable behind a provider interface so tests never touch the network.
  *
  * Offline / failure is fine (spec R6): callers get null and the form continues
@@ -12,10 +15,30 @@ export interface BookMetadata {
   isbn: string;
 }
 
-const ARCHIVE_URL = 'https://archive.org/services/search/v1/books.json';
+const ARCHIVE_URL = 'https://archive.org/advancedsearch.php';
 
 export interface LookupProvider {
   fetchByISBN(isbn: string): Promise<BookMetadata | null>;
+}
+
+/**
+ * Archive.org creators look like "Fitzgerald, F. Scott (Francis Scott), 1896-1940".
+ * Keep the name, drop the parenthetical and the trailing dates — we're a book
+ * manager, not a library catalog.
+ */
+function cleanAuthor(creator: unknown): string {
+  const raw = Array.isArray(creator) ? creator[0] : creator;
+  if (typeof raw !== 'string') return '';
+  // Drop a trailing date range / qualifier (", 1896-1940" or ", author")
+  let author = raw
+    .replace(/,\s*\d{4}(\s*-\s*\d{4})?\s*$/, '')
+    .replace(/,\s*author\s*$/i, '')
+    .trim();
+  // Drop parentheticals ("(Francis Scott)")
+  author = author.replace(/\s*\([^)]*\)/g, '').trim();
+  // Clean a trailing comma left by the date/qualifier strip
+  author = author.replace(/,\s*$/, '').trim();
+  return author;
 }
 
 export const archiveOrgProvider: LookupProvider = {
@@ -34,8 +57,7 @@ export const archiveOrgProvider: LookupProvider = {
       const doc = docs[0];
       const title = typeof doc.title === 'string' ? doc.title : '';
       if (!title) return null;
-      const creator = doc.creator as string | string[] | undefined;
-      const author = Array.isArray(creator) ? creator[0] : typeof creator === 'string' ? creator : '';
+      const author = cleanAuthor(doc.creator);
       const yearRaw = doc.year as number | string | undefined;
       const year = typeof yearRaw === 'number' ? yearRaw : yearRaw ? Number(yearRaw) : null;
       return {

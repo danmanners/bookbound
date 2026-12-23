@@ -21,6 +21,7 @@ export const DEFAULT_SETTINGS: Settings = {
 
 function freshEnvelope() {
   const seed = buildSeed();
+  // Untouched demo seed: content-only flag lives in the store, not the envelope.
   return envelopeOf({
     books: seed.books,
     copies: seed.copies,
@@ -75,14 +76,19 @@ export interface BookboundActions {
   exportJSON: () => string;
   importJSON: (raw: string) => { ok: boolean; error?: string };
   resetToDemo: () => void;
+  /** Wipe untouched demo content; never touches user data or settings. */
+  flushLocalDemoData: () => void;
 }
 
-type StoreState = Envelope & BookboundActions;
+type StoreState = Envelope & { isDemoSeed: boolean } & BookboundActions;
 
 export const useBookbound = create<StoreState>()(
   persist(
     (set, get) => ({
       ...bootstrap(),
+      // Fresh device: content is the untouched demo seed. Cleared by the
+      // first content-mutating action; flushed on account creation (sign-up).
+      isDemoSeed: true,
 
       /* books */
       addBook: (input) => {
@@ -92,17 +98,19 @@ export const useBookbound = create<StoreState>()(
           id,
           createdAt: new Date().toISOString()
         } as Book;
-        set((s) => ({ books: [book, ...s.books] }));
+        set((s) => ({ isDemoSeed: false, books: [book, ...s.books] }));
         return id;
       },
       updateBook: (id, patch) =>
         set((s) => ({
+          isDemoSeed: false,
           books: s.books.map((b) => (b.id === id ? { ...b, ...patch, id: b.id } : b))
         })),
       deleteBook: (id) =>
         set((s) => {
           const copyIds = new Set(s.copies.filter((c) => c.bookId === id).map((c) => c.id));
           return {
+            isDemoSeed: false,
             books: s.books.filter((b) => b.id !== id),
             copies: s.copies.filter((c) => c.bookId !== id),
             loanEvents: s.loanEvents.filter((e) => !copyIds.has(e.copyId))
@@ -110,6 +118,7 @@ export const useBookbound = create<StoreState>()(
         }),
       startReading: (id) =>
         set((s) => ({
+          isDemoSeed: false,
           books: s.books.map((b) =>
             b.id === id
               ? { ...b, status: 'reading' as BookStatus, startedAt: b.startedAt ?? new Date().toISOString(), finishedAt: null }
@@ -118,6 +127,7 @@ export const useBookbound = create<StoreState>()(
         })),
       finishBook: (id) =>
         set((s) => ({
+          isDemoSeed: false,
           books: s.books.map((b) =>
             b.id === id
               ? { ...b, status: 'read' as BookStatus, progress: 1, finishedAt: new Date().toISOString() }
@@ -126,14 +136,16 @@ export const useBookbound = create<StoreState>()(
         })),
       reopenBook: (id) =>
         set((s) => ({
+          isDemoSeed: false,
           books: s.books.map((b) =>
             b.id === id ? { ...b, status: 'want' as BookStatus, finishedAt: null } : b
           )
         })),
       setRating: (id, rating) =>
-        set((s) => ({ books: s.books.map((b) => (b.id === id ? { ...b, rating } : b)) })),
+        set((s) => ({ isDemoSeed: false, books: s.books.map((b) => (b.id === id ? { ...b, rating } : b)) })),
       setProgress: (id, progress) =>
         set((s) => ({
+          isDemoSeed: false,
           books: s.books.map((b) => (b.id === id ? { ...b, progress: Math.max(0, Math.min(1, progress)) } : b))
         })),
 
@@ -141,13 +153,14 @@ export const useBookbound = create<StoreState>()(
       addCopy: (input) => {
         const id = newId('cp');
         const copy: Copy = { ...input, id, createdAt: new Date().toISOString() };
-        set((s) => ({ copies: [...s.copies, copy] }));
+        set((s) => ({ isDemoSeed: false, copies: [...s.copies, copy] }));
         return id;
       },
       updateCopy: (id, patch) =>
-        set((s) => ({ copies: s.copies.map((c) => (c.id === id ? { ...c, ...patch, id: c.id } : c)) })),
+        set((s) => ({ isDemoSeed: false, copies: s.copies.map((c) => (c.id === id ? { ...c, ...patch, id: c.id } : c)) })),
       checkout: (copyId, borrower, dueDate) =>
         set((s) => ({
+          isDemoSeed: false,
           copies: s.copies.map((c) =>
             c.id === copyId
               ? { ...c, status: 'checked-out' as CopyStatus, borrower, dueDate: dueDate ?? null }
@@ -160,6 +173,7 @@ export const useBookbound = create<StoreState>()(
         })),
       returnCopy: (copyId) =>
         set((s) => ({
+          isDemoSeed: false,
           copies: s.copies.map((c) =>
             c.id === copyId ? { ...c, status: 'owned' as CopyStatus, borrower: null, dueDate: null } : c
           ),
@@ -170,6 +184,7 @@ export const useBookbound = create<StoreState>()(
         })),
       markLost: (copyId) =>
         set((s) => ({
+          isDemoSeed: false,
           copies: s.copies.map((c) =>
             c.id === copyId ? { ...c, status: 'lost' as CopyStatus, borrower: null, dueDate: null } : c
           ),
@@ -180,6 +195,7 @@ export const useBookbound = create<StoreState>()(
         })),
       deleteCopy: (id) =>
         set((s) => ({
+          isDemoSeed: false,
           copies: s.copies.filter((c) => c.id !== id),
           loanEvents: s.loanEvents.filter((e) => e.copyId !== id)
         })),
@@ -187,27 +203,28 @@ export const useBookbound = create<StoreState>()(
       /* locations */
       addLocation: (input) => {
         const id = newId('loc');
-        set((s) => ({ locations: [...s.locations, { ...input, id }] }));
+        set((s) => ({ isDemoSeed: false, locations: [...s.locations, { ...input, id }] }));
         return id;
       },
       updateLocation: (id, patch) =>
-        set((s) => ({ locations: s.locations.map((l) => (l.id === id ? { ...l, ...patch, id: l.id } : l)) })),
+        set((s) => ({ isDemoSeed: false, locations: s.locations.map((l) => (l.id === id ? { ...l, ...patch, id: l.id } : l)) })),
       deleteLocation: (id) =>
         set((s) => ({
+          isDemoSeed: false,
           locations: s.locations.filter((l) => l.id !== id),
           copies: s.copies.filter((c) => c.locationId !== id)
         })),
 
       /* discovery */
       dismissCard: (id) =>
-        set((s) => ({ dismissed: [...new Set([...s.dismissed, id])] })),
+        set((s) => ({ isDemoSeed: false, dismissed: [...new Set([...s.dismissed, id])] })),
       addBookFromDiscover: (cardId) => {
         const s = get();
         const card = s.discoverPool.find((c) => c.id === cardId);
         if (!card) return null;
         const already = s.books.some((b) => b.title === card.title && b.author === card.author);
         if (already) {
-          set((st) => ({ dismissed: [...new Set([...st.dismissed, card.id])] }));
+          set((st) => ({ isDemoSeed: false, dismissed: [...new Set([...st.dismissed, card.id])] }));
           return null;
         }
         const id = get().addBook({
@@ -230,10 +247,10 @@ export const useBookbound = create<StoreState>()(
           contentWarnings: [],
           isbn: null
         });
-        set((st) => ({ dismissed: [...new Set([...st.dismissed, card.id])] }));
+        set((st) => ({ isDemoSeed: false, dismissed: [...new Set([...st.dismissed, card.id])] }));
         return id;
       },
-      resetDiscoverPool: () => set(() => ({ discoverPool: buildSeed().discoverPool, dismissed: [] })),
+      resetDiscoverPool: () => set(() => ({ isDemoSeed: true, discoverPool: buildSeed().discoverPool, dismissed: [] })),
 
       /* settings */
       setGoalBooksPerMonth: (n) => set((s) => ({ settings: { ...s.settings, goalBooksPerMonth: Math.max(0, n) } })),
@@ -263,19 +280,32 @@ export const useBookbound = create<StoreState>()(
           const parsed = JSON.parse(raw);
           const envelope = migrate(parsed);
           if (!envelope) return { ok: false, error: 'Not a Bookbound export — version or shape mismatch.' };
-          set({ ...envelope });
+          set({ ...envelope, isDemoSeed: false });
           return { ok: true };
         } catch {
           return { ok: false, error: 'Could not parse JSON.' };
         }
       },
-      resetToDemo: () => set(() => freshEnvelope())
+      resetToDemo: () => set(() => ({ isDemoSeed: true, ...freshEnvelope() })),
+      flushLocalDemoData: () =>
+        set((s) => ({
+          isDemoSeed: false,
+          books: [],
+          copies: [],
+          loanEvents: [],
+          locations: [],
+          discoverPool: [],
+          dismissed: [],
+          // Keep the user's settings — flushing is about content, not goals.
+          settings: s.settings
+        }))
     }),
     {
       name: STORAGE_KEY,
       version: 1,
       partialize: (state) => ({
         version: 1,
+        isDemoSeed: state.isDemoSeed,
         books: state.books,
         copies: state.copies,
         loanEvents: state.loanEvents,
@@ -286,7 +316,10 @@ export const useBookbound = create<StoreState>()(
       }),
       migrate: (persisted) => {
         const m = migrate(persisted as Envelope);
-        return m ?? bootstrap();
+        // Legacy envelopes carry no demo flag — treat their content as the
+        // user's real data (never flush). Fresh devices bootstrap with
+        // isDemoSeed: true instead.
+        return m ? { ...m, isDemoSeed: false } : { ...bootstrap(), isDemoSeed: true };
       }
     }
   )

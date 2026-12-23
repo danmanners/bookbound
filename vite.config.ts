@@ -1,3 +1,21 @@
+// Node 20 safety: vitest's error reporter calls Map.groupBy (Node 21+) —
+// the test-env polyfill in src/test/setup.ts doesn't reach the main process,
+// so install one here. Test-only config file, never bundled into the app.
+if (typeof (Map as unknown as { groupBy?: unknown }).groupBy !== 'function') {
+  (Map as unknown as { groupBy: (iterable: Iterable<unknown>, callback: (item: unknown) => unknown) => Map<unknown, unknown[]> }).groupBy = (
+    iterable,
+    callback
+  ) => {
+    const result = new Map<unknown, unknown[]>();
+    for (const item of iterable as Iterable<unknown>) {
+      const key = (callback as (x: unknown) => unknown)(item);
+      if (!result.has(key)) result.set(key, []);
+      result.get(key)!.push(item);
+    }
+    return result;
+  };
+}
+
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';

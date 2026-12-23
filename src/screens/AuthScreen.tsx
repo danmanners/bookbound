@@ -4,14 +4,16 @@
  * absent — the screen explains why instead of failing cryptically.
  */
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { LogIn, UserPlus, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../lib/authContext';
 
 export default function AuthScreen() {
   const { user, loading, configured, signIn, signUp } = useAuth();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [params] = useSearchParams();
+  const initialMode: 'signin' | 'signup' = params.get('mode') === 'create' ? 'signup' : 'signin';
+  const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
