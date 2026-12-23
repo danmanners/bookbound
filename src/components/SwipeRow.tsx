@@ -68,9 +68,10 @@ export default function SwipeRow({ book, children }: { book: Book; children: Rea
     return () => controls.stop();
   }, [open, x, totalWidth]);
 
-  // Modest, flat threshold — swipe past one action's width to snap open.
-  // (30%/15% of the screen was noticeably hard to reach on real devices.)
-  const threshold = () => ACTION_WIDTH - 14;
+  // Modest, flat threshold — a short swipe past ~half an action width
+  // snaps the row open. (The old 30%/15%-of-screen threshold was noticeably
+  // hard to reach on real devices.)
+  const threshold = () => 32;
 
   return (
     <div className="relative">
@@ -103,7 +104,8 @@ export default function SwipeRow({ book, children }: { book: Book; children: Rea
         style={{ x }}
         drag="x"
         dragConstraints={{ left: -totalWidth, right: 0 }}
-        dragElastic={0.06}
+        dragElastic={0}
+        dragMomentum={false}
         dragSnapToOrigin={false}
         onDragStart={() => {
           dragMovedRef.current = true;
@@ -135,7 +137,7 @@ export default function SwipeRow({ book, children }: { book: Book; children: Rea
         {/* swipe hint — fades out once the row is open */}
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute top-1/2 -translate-y-1/2 right-[-14px] z-20 flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface text-ink-soft shadow-sm transition-opacity duration-200 ${open ? 'opacity-0' : 'opacity-70'}`}
+          className={`pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 z-20 flex h-6 w-6 items-center justify-center rounded-full text-ink-soft transition-opacity duration-200 ${open ? 'opacity-0' : 'opacity-60'}`}
         >
           <ChevronLeft className="h-4 w-4" />
         </span>

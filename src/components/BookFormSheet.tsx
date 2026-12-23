@@ -157,7 +157,7 @@ export default function BookFormSheet({ open, onClose, book }: BookFormSheetProp
       const dataUrl = await compressCoverImage(previewUrl);
       if (dataUrl) {
         setForm((f) => ({ ...f, coverImage: dataUrl }));
-        setCoverNote('Cover saved — it will travel with the book on every device.');
+        setCoverNote(null);
       } else {
         setCoverNote('Could not download the cover — kept the generated cover instead.');
       }

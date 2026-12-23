@@ -259,7 +259,15 @@ export default function BookDetail() {
       </Link>
 
       <section className="flex items-start gap-4">
-        <Cover spec={book.cover} size={112} label={book.title} />
+        {book.coverImage ? (
+          <img
+            src={book.coverImage}
+            alt={book.title}
+            className="h-32 w-[84px] shrink-0 rounded-xl border border-line object-cover shadow-card"
+          />
+        ) : (
+          <Cover spec={book.cover} size={112} label={book.title} />
+        )}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-caramel">{book.genre} · {book.year}</p>
           <h1 className="font-display text-2xl font-semibold leading-tight text-ink">{book.title}</h1>
