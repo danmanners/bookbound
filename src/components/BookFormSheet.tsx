@@ -3,7 +3,7 @@ import { Flame, ScanLine, Loader2, AlertTriangle, Trash2, Search } from 'lucide-
 import { useBookbound } from '../store/store';
 import type { Book, BookStatus, SpiceLevel, Trope } from '../lib/model';
 import { TROPES, SPICE_LEVELS, BOOK_STATUSES, BOOK_STATUS_LABEL, CONTENT_WARNINGS } from '../lib/model';
-import { isValidISBN13 } from '../lib/isbn';
+import { isValidISBN13, isISBN10 } from '../lib/isbn';
 import { lookupISBN } from '../lib/lookup';
 import { compressCoverImage } from '../lib/coverImage';
 import Sheet from './Sheet';
@@ -50,7 +50,7 @@ interface FormState {
 function toFormState(book: Book | null): FormState {
   if (!book) {
     return {
-      title: '', author: '', genre: 'Romance', year: String(new Date().getFullYear()),
+      title: '', author: '', genre: 'Romance', year: '',
       pages: '', tropes: [], spice: null, contentWarnings: [], status: 'want',
       rating: null, review: '', notes: '', isbn: '', progress: 0,
       coverImage: null
@@ -102,7 +102,7 @@ export default function BookFormSheet({ open, onClose, book }: BookFormSheetProp
     setForm((f) => ({ ...f, isbn }));
     setLookupNote(null);
 
-    if (!isValidISBN13(isbn)) {
+    if (!isValidISBN13(isbn) && !isISBN10(isbn)) {
       setIsbnError('This ISBN checksum is invalid — double-check the barcode or type it manually.');
       return;
     }
@@ -116,10 +116,10 @@ export default function BookFormSheet({ open, onClose, book }: BookFormSheetProp
           ...f,
           title: f.title || meta.title,
           author: f.author || meta.author,
-          year: f.year || String(meta.year ?? f.year),
+          year: f.year || String(meta.year ?? ''),
           isbn: meta.isbn
         }));
-        setLookupNote(`Found: ${meta.title}${meta.author ? ` — ${meta.author}` : ''}`);
+        setLookupNote(`Found: ${meta.title}${meta.author ? ` — ${meta.author}` : ''}. Genre is left for you to fill in.`);
       } else {
         setLookupNote('Could not find metadata — the title/author are left for you to fill in.');
       }
@@ -166,7 +166,7 @@ export default function BookFormSheet({ open, onClose, book }: BookFormSheetProp
     }
   }, [previewUrl, savingCover]);
 
-  const canSave = form.title.trim().length > 0 && (!form.isbn || isValidISBN13(form.isbn));
+  const canSave = form.title.trim().length > 0 && (!form.isbn || isValidISBN13(form.isbn) || isISBN10(form.isbn));
   const fullCover = useMemo(() => coverFor(form.title || 'Book'), [form.title]);
 
   const submit = () => {
@@ -187,7 +187,7 @@ export default function BookFormSheet({ open, onClose, book }: BookFormSheetProp
       progress: form.progress,
       spice: form.spice,
       contentWarnings: form.contentWarnings,
-      isbn: form.isbn && isValidISBN13(form.isbn) ? form.isbn.replace(/[^0-9X]/gi, '').toUpperCase() : null,
+      isbn: form.isbn && (isValidISBN13(form.isbn) || isISBN10(form.isbn)) ? form.isbn.replace(/[^0-9X]/gi, '').toUpperCase() : null,
       cover: book?.cover ?? fullCover,
       coverImage: form.coverImage
     };

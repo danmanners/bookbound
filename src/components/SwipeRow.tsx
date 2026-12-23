@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { animate, motion, useMotionValue } from 'framer-motion';
 import { Pencil, BookOpenCheck, Trash2, ChevronLeft, type LucideIcon } from 'lucide-react';
@@ -15,10 +15,13 @@ interface QuickAction {
 }
 
 const ACTION_WIDTH = 78;
+const THRESHOLD = 32;
 
 /**
  * Swipeable book row: swipe left past the threshold to reveal quick actions
- * (Edit / progress jump / Delete). Threshold is a flat ~one action width.
+ * (Edit / progress jump / Delete). The row settles programmatically on every
+ * drag end — relying on the `open` state to drive the animation left the row
+ * stuck mid-track whenever the open/close target didn't change.
  */
 export default function SwipeRow({ book, children }: { book: Book; children: ReactNode }) {
   const navigate = useNavigate();
@@ -59,19 +62,12 @@ export default function SwipeRow({ book, children }: { book: Book; children: Rea
 
   const totalWidth = ACTION_WIDTH * actions.length;
 
-  useEffect(() => {
-    const controls = animate(x, open ? -totalWidth : 0, {
-      type: 'spring',
-      stiffness: 480,
-      damping: 42
-    });
-    return () => controls.stop();
-  }, [open, x, totalWidth]);
-
-  // Modest, flat threshold — a short swipe past ~half an action width
-  // snaps the row open. (The old 30%/15%-of-screen threshold was noticeably
-  // hard to reach on real devices.)
-  const threshold = () => 32;
+  // Always animate to the settled position, regardless of whether `open`
+  // changed — this is what keeps the row from getting stuck mid-track.
+  const settle = (target: boolean) => {
+    setOpen(target);
+    animate(x, target ? -totalWidth : 0, { type: 'spring', stiffness: 480, damping: 42 });
+  };
 
   return (
     <div className="relative">
@@ -88,7 +84,7 @@ export default function SwipeRow({ book, children }: { book: Book; children: Rea
             tabIndex={open ? 0 : -1}
             aria-label={`${a.label} “${book.title}”`}
             onClick={() => {
-              setOpen(false);
+              settle(false);
               a.run();
             }}
             className={`flex flex-col items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-wide transition-opacity ${a.className}`}
@@ -111,23 +107,25 @@ export default function SwipeRow({ book, children }: { book: Book; children: Rea
           dragMovedRef.current = true;
         }}
         onDragEnd={(_e, info) => {
-          const t = threshold();
-          if (x.get() < -t || info.offset.x < -t) setOpen(true);
-          else setOpen(false);
+          // Settle based on where the row actually landed (not just velocity).
+          const settled = x.get() + info.offset.x;
+          settle(settled < -THRESHOLD);
+          // A swipe ends with a click event — swallow it so the row doesn't
+          // navigate when the user only swiped. Reset the flag shortly after.
+          setTimeout(() => {
+            dragMovedRef.current = false;
+          }, 300);
         }}
         onClickCapture={(e) => {
-          // A swipe ends with a click event — swallow it so the row doesn't
-          // navigate when the user only swiped.
           if (dragMovedRef.current) {
             e.preventDefault();
             e.stopPropagation();
-            dragMovedRef.current = false;
             return;
           }
           if (open) {
             e.preventDefault();
             e.stopPropagation();
-            setOpen(false);
+            settle(false);
           }
         }}
         whileTap={{ cursor: 'grabbing' }}
