@@ -23,7 +23,11 @@ fi
 
 # 2. Secret content scan (high-signal patterns). The gitleaks scan in CI is
 #    the authoritative gate; this is the <1s fail-fast.
-patterns='BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|gAA[A-Za-z0-9_-]{30,}|sk[-_][A-Za-z0-9]{20,}|ya29\.[A-Za-z0-9_-]{30,}|AIza[A-Za-z0-9_-]{35}|xoxb-[A-Za-z0-9-]{20,}'
+# Note: the `gAA...` prefix pattern is deliberately omitted — it is not a
+# discriminating credential marker and false-positives on npm integrity hashes
+# (sha512-... strings in lockfiles). gitleaks (CI, authoritative) is the gate
+# for that whole class of tokens; keeping only high-signal prefixes here.
+patterns='BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|sk[-_][A-Za-z0-9]{20,}|ya29\.[A-Za-z0-9_-]{30,}|AIza[A-Za-z0-9_-]{35}|xoxb-[A-Za-z0-9-]{20,}'
 
 while IFS= read -r file; do
   # Skip the hooks themselves (this file contains the patterns by design) —
