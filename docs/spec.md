@@ -251,14 +251,15 @@ paper under warm lamp light; nothing feels cold or sterile.
     raised `#fff9ef` (popped card)
   - ink `#3b2718` (espresso) — body text, high contrast on all cream
   - accent (primary) `#7c4a2d` (roasted mocha) — buttons with cream text
-  - secondary `#b57a4a` (caramel) — highlights, ring fills, active tab
+  - secondary `#9c5e2d` (caramel, honey) — highlights, ring fills, active tab;
+  cream text on it = 4.8:1, use it only for fills/large text
   - sage `#6d7f5e` (eucalyptus) — read status, "in good shape", plant touches
   - plum `#7d4b62` — reread / deeper-read accent
 - Spice motif: 1–5 flames (`#cf5f2e` filled / `#e4cfae` hollow), level label on
   hover/focus — romance reads as heat, not hearts
-- Status palette: want = soft slate blue `#5b7d8a` (resting) · reading = honey
-  `#b57a4a` (warm, in progress) · read = eucalyptus sage `#5f7355` · reread =
-  plum `#7d4b62`
+- Status palette: want = soft slate blue `#5b7d8a` (resting, 4.1:1 on card) ·
+  reading = honey `#9c5e2d` (warm, in progress, cream-on-4.8:1) · read =
+  eucalyptus sage `#5f7355` (4.8:1) · reread = plum `#7d4b62` (6.3:1)
 - Type: Fraunces (display, cozy serif) + Inter (body), system-fallback stacks
 - Cards: rounded-2xl, 1px `#3b2718`/10 borders, warm soft shadow
   `0 1px 2px rgba(59,39,24,.08), 0 10px 28px -14px rgba(59,39,24,.28)`
