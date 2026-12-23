@@ -50,7 +50,19 @@ docs/         spec, terrakube setup
 Production builds are static SPA served by `nginxinc/nginx-unprivileged:1.31.7-alpine3.24` on port **8080** (non-root uid 101, `/healthz`, SPA fallback, no direct write paths) — see spec §6. Kubernetes manifests are post-MVP.
 
 ```bash
-podman build --format docker -t bookbound:0.2.0 .   # build image (docker format keeps HEALTHCHECK)
+# Public-by-design Firebase client config — passed as build args (never committed).
+# Missing args → the app stays fully local-only.
+# Load .env.local into the shell (public-by-design values), build with them
+eval "$(grep -v '^#' .env.local | grep -v '^\s*$')"
+podman build --format docker \
+  --build-arg VITE_FIREBASE_API_KEY="$VITE_FIREBASE_API_KEY" \
+  --build-arg VITE_FIREBASE_PROJECT_ID="$VITE_FIREBASE_PROJECT_ID" \
+  --build-arg VITE_FIREBASE_APP_ID="$VITE_FIREBASE_APP_ID" \
+  --build-arg VITE_FIREBASE_AUTH_DOMAIN="$VITE_FIREBASE_AUTH_DOMAIN" \
+  --build-arg VITE_FIREBASE_STORAGE_BUCKET="$VITE_FIREBASE_STORAGE_BUCKET" \
+  --build-arg VITE_FIREBASE_MESSAGING_SENDER_ID="$VITE_FIREBASE_MESSAGING_SENDER_ID" \
+  --build-arg VITE_FIREBASE_RECAPTCHA_KEY="$VITE_FIREBASE_RECAPTCHA_KEY" \
+  -t bookbound:0.2.0 .
 podman run -d --name bookbound-web -p 0.0.0.0:8080:8080 bookbound:0.2.0
 # → http://<your-lan-ip>:8080/  (reachable from your phone on the same wifi)
 ```

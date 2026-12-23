@@ -24,25 +24,24 @@ export interface FirebaseConfig {
   recaptchaKey?: string;
 }
 
-function env(key: string): string {
-  const v = (import.meta.env as Record<string, string | undefined>)[key];
-  return typeof v === 'string' ? v.trim() : '';
-}
+// Static property access — Vite inlines import.meta.env.VITE_* references at
+// build time; dynamic access would be left as a runtime lookup and always
+// come back empty in production. Keep these names verbatim.
 
 export function getFirebaseConfig(): FirebaseConfig | null {
-  const apiKey = env('VITE_FIREBASE_API_KEY');
-  const projectId = env('VITE_FIREBASE_PROJECT_ID');
-  const appId = env('VITE_FIREBASE_APP_ID');
+  const apiKey = import.meta.env.VITE_FIREBASE_API_KEY.trim();
+  const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID.trim();
+  const appId = import.meta.env.VITE_FIREBASE_APP_ID.trim();
   if (!apiKey || !projectId || !appId) return null;
-  const authDomain = env('VITE_FIREBASE_AUTH_DOMAIN') || `${projectId}.firebaseapp.com`;
+  const authDomain = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN.trim() || `${projectId}.firebaseapp.com`;
   return {
     apiKey,
     projectId,
     appId,
     authDomain,
-    storageBucket: env('VITE_FIREBASE_STORAGE_BUCKET') || undefined,
-    messagingSenderId: env('VITE_FIREBASE_MESSAGING_SENDER_ID') || undefined,
-    recaptchaKey: env('VITE_FIREBASE_RECAPTCHA_KEY') || undefined
+    storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET.trim() || undefined,
+    messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID.trim() || undefined,
+    recaptchaKey: import.meta.env.VITE_FIREBASE_RECAPTCHA_KEY.trim() || undefined
   };
 }
 
