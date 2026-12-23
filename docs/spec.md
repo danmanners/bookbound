@@ -11,7 +11,7 @@ three tools into one app:
 
 | Pillar | Analogy | What it gives you |
 |---|---|---|
-| **A. Library tracking** | Goodreads | Shelves (want to read / reading / read / re-read), 5-star ratings, reviews & notes, reading progress, reading goals, stats |
+| **A. Library tracking** | Goodreads | Shelves (want to read / reading / read / re-read), 5-star ratings, reviews & notes, reading progress, reading goals, stats, **barcode scanning** for quick cataloging |
 | **B. Romance discovery** | romance.io | Spice-flame rated (1–5), trope-tagged romance novels, a swipe-style deck (right = want-to-read, left = pass), and pairing suggestions — "what else pairs with what you've read" |
 | **C. Physical library** | Shelf manager | Where physical copies live (rooms/shelves with capacity), conditions, checkout/return tracking for borrowers, overdue alerts |
 
@@ -44,6 +44,18 @@ books, tracks what they read, and leans into romance novels. Personal scale
   (romance titles) and a " +10 pages " quick action, this-month reading goal
   ring, streak summary, recent additions, loan alerts (overdue/due soon)
 - **Goals**: books-read-per-month and pages-per-month targets, persisted
+- **Barcode scanning** (cataloging): tapping "Scan barcode" on the Add Book flow
+  opens a full-screen camera sheet (rear camera, rear flash optional). On a
+  successful decode, the sheet detects the barcode, **looks up the book**
+  against Archive.org's keyless, CORS-open search
+  (`/advancedsearch.php?q=isbn:<isbn>&fl[]=title,creator,year&output=json`),
+  and pre-fills title/author/year + the ISBN into the form — the user confirms
+  or edits before saving. ISBN-13 checksum is validated client-side before
+  save. Offline / lookup-failure is fine: the scan still records the ISBN and
+  the form opens with manual fields pre-filled only with the ISBN. Scanning
+  touches the camera only on an explicit user action; video frames never
+  leave the device; nothing is recorded. Note the camera needs a secure
+  context — `localhost` in dev, HTTPS via the k8s ingress in production.
 
 ### Pillar B — Romance discovery
 
@@ -121,6 +133,7 @@ interface Book {
   timesRead: number; createdAt: string;
   spice: 1 | 2 | 3 | 4 | 5 | null;   // romance.io flame scale; null for non-romance
   contentWarnings: string[];        // e.g. "violence", "captivity" — shown apart from spice
+  isbn: string | null;              // ISBN-13, checksum-validated, from barcode scan or manual entry
 }
 
 interface Copy {
@@ -172,6 +185,7 @@ Everything is a client-side SPA; no backend in v1.
 | Routing | react-router-dom | 7.18.x |
 | State | zustand + persist (localStorage) | 5.1.1 |
 | Animation | framer-motion (swipe deck, sheets) | 15.0.x |
+| Barcode | @zxing/browser `BrowserMultiFormatOneDReader` (ISBN-13/EAN/UPC) | 0.2.1 |
 | Icons | lucide-react | 1.95.0 |
 | Fonts | @fontsource-variable/fraunces + inter | 5.3.2 |
 | PWA | vite-plugin-pwa (generateSW + autoUpdate) + @vite-pwa/assets-generator | 2.0.0 / 2.0.0 |
@@ -189,9 +203,11 @@ tested via actions. Charts are hand-rolled SVG (no chart library).
 maskable), `generateSW`, `autoUpdate`, precache the shell. Offline works from
 first load.
 
-**Testing:** unit tests for stats/streaks/loans/goals/store actions; a
-`bun run build` gate; `bun run test` and `bun run lint` in CI (CI is a later
-milestone, but the scripts exist from M1).
+**Testing:** unit tests for stats/streaks/loans/goals/store actions, ISBN-13
+checksum validation, and scan-result → form-prefill mapping (pure functions,
+no camera/network in tests — metadata lookup is mocked behind a provider
+interface); a `bun run build` gate; `bun run test` and `bun run lint` in CI
+(CI is a later milestone, but the scripts exist from M1).
 
 ## 6. Containerization (spec now, implement at M7)
 
@@ -212,7 +228,9 @@ All tooling stays inside a container; the app is a static SPA.
   Service (ClusterIP, port 8080), Ingress/Gateway as needed. Image built by CI,
   pushed to a registry. These are **future work** — this spec only fixes the
   contract (non-root, port 8080, `/healthz`, SPA fallback) that the manifests
-  will rely on.
+  will rely on. Barcode scanning requires a **secure context** — the ingress
+  must terminate TLS (HTTPS) for the camera to open; plain HTTP cannot be
+  used for scanning in production (localhost in dev is exempt).
 
 Why nginx: battle-tested static serving, non-root, one-file config, simple
 health endpoint — cheaper to operate than shipping a custom Node server in a
@@ -255,7 +273,9 @@ Stats) with safe-area padding; FAB for Add Book.
 
 - **M0** this spec — ✓ done
 - **M1** scaffold: bun, Vite 8, Tailwind 4, TS 6, ESLint 10, Vitest, PWA shell, README
-- **M2** Pillar A library: model, seed, Home, Library, Detail, Settings (export/import)
+- **M2** Pillar A library: model, seed, Home, Library, Detail, Settings
+  (export/import), **barcode scanning** (scanner sheet, ISBN-13 validation,
+  Archive.org metadata prefill)
 - **M3** Pillar C: copies/locations, Shelves, loans (+overdue alerts on Home)
 - **M4** Pillar B: discovery pool, swipe deck, pairing, **Spice Counter**
   (flame scale + filter + badges + spice distribution in stats)
@@ -272,6 +292,7 @@ Stats) with safe-area padding; FAB for Add Book.
 | R3 | Swipe deck on touch | framer-motion drag + spring-back; verify on real iOS/Android in M4 (or at least the browser drag + keyboard paths) |
 | R4 | Fictional seed data | All titles/authors are original — no real book metadata copied (covers are generated SVG) |
 | R5 | App name & scope sign-off | "Bookbound" is a working name — confirm before M1 |
+| R6 | Camera + metadata lookup are browser-dependent | Scope to rear-camera ISBN scan on desktop/Android/iOS Chrome/Safari/Firefox via @zxing/browser; metadata lookup is best-effort (offline ⇒ ISBN-only form); failure never blocks cataloging |
 
 ## 12. Open questions for Dan
 
