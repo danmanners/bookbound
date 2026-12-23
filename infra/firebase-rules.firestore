@@ -146,6 +146,19 @@ service cloud.firestore {
         && (!('shareBy' in d) || d.shareBy in ['email', 'firstName', 'fullName', 'handle']);
     }
 
+    function isValidSpiceCacheDoc() {
+      let d = request.resource.data;
+      return d.keys().hasAll(['slug', 'title', 'author', 'spice', 'darkness', 'permalink', 'fetchedAt', 'source'])
+        && d.slug is string && d.slug.size() > 0 && d.slug.size() <= 200
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 200
+        && d.author is string && d.author.size() <= 200
+        && (d.spice == null || (d.spice is number && d.spice >= 1 && d.spice <= 5))
+        && (d.darkness == null || (d.darkness is number && d.darkness >= 1 && d.darkness <= 5))
+        && (d.permalink == null || (d.permalink is string && d.permalink.size() <= 300))
+        && d.fetchedAt is string && d.fetchedAt.size() <= 40
+        && d.source == 'readark';
+    }
+
     match /users/{userId}/books/{bookId} {
       allow read: if isOwner(userId) || isSharedLibrary(userId);
       allow create, update: if (isOwner(userId) || isSharedLibrarian(userId)) && isValidBooksDoc();
@@ -222,6 +235,17 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/shares/$(request.resource.data.shareId)).data.status == 'accepted'
         && get(/databases/$(database)/documents/shares/$(request.resource.data.shareId)).data.role == request.resource.data.role;
       allow update: if false;
+    }
+
+    // --- Spice cache (readark ratings — shared, permanent) ─────────────
+    // Public data: any signed-in user may read or cache a rating. Writes
+    // are validated and the cache is append-only — never deleted or
+    // overwritten (a stale rating can't be poisoned in place).
+    match /spiceCache/{key} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidSpiceCacheDoc();
+      allow update: if false;
+      allow delete: if false;
     }
 
     // Everything else is denied — default deny.

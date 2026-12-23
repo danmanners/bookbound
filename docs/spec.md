@@ -72,6 +72,19 @@ books, tracks what they read, and leans into romance novels. Personal scale
      of sexual acts
   5. **Explicit & plentiful** — several explicit scenes, variety of acts,
      throughout the book
+  **Real ratings (readark)**: the spice picker in the add/edit form can
+  fetch a real rating for the title from the free Readark Book Data API
+  (https://readark.app/developers/). On a cache miss it searches the API
+  (rate-limited to ~1 request/second via a client-side queue — the API is
+  free and unauthenticated), caches the result in a shared, permanent
+  Firestore collection (`spiceCache/{slug}` — append-only, validated by the
+  rules, readable by any signed-in user), and offers to apply the rating.
+  Cache hits serve instantly with zero network calls. The API text requires
+  crediting Readark with a visible link to readark.app wherever the ratings
+  are shown — the form shows "via readark.app" next to the picker and the
+  result banner carries the book's own page link. The permanent cache is
+  public data (ratings, not user content), so it is shared across users and
+  never copied into any user document.
   **UI treatment**: a `SpiceBadge` / `FlameScale` component renders the 1–5
   flames (filled vs. hollow) with the level label on hover/focus; flames — not
   hearts — are the romance motif. Spice is **filterable and sortable** across
@@ -420,7 +433,10 @@ breaks.
   invitation — a frozen "Shared by" label — the email / first name / full
   name / handle the owner picks in Settings — is copied into the share doc at
   invite time, display-only, never used for access control). No telemetry, no
-  analytics, no crash reporting, no read-side callbacks beyond what the app calls
+  analytics, no crash reporting, no read-side callbacks beyond what the app calls.
+  The shared spice-rating cache (`spiceCache/{slug}`) is public data — title /
+  author / spice / darkness / permalink, all of it free metadata from readark.app
+  — readable by any signed-in user, never containing user content or PII.
 
 ### Verification gates (enforced by tooling, not discipline)
 

@@ -7,6 +7,7 @@ import { shareAddBook, shareUpdateBook, shareDeleteBook, shareAddCopy, getShared
 import { TROPES, SPICE_LEVELS, BOOK_STATUSES, BOOK_STATUS_LABEL, CONTENT_WARNINGS } from '../lib/model';
 import { isValidISBN13, isISBN10 } from '../lib/isbn';
 import { lookupISBN } from '../lib/lookup';
+import { lookupSpice, defaultSpiceDeps, type SpiceData } from '../lib/spice';
 import { compressCoverImage } from '../lib/coverImage';
 import Sheet from './Sheet';
 import ScanBarcodeSheet from './ScanBarcodeSheet';
@@ -133,6 +134,9 @@ export default function BookFormSheet({ open, onClose, book, remoteOwnerId, remo
   const [isbnError, setIsbnError] = useState<string | null>(null);
   const [lookupNote, setLookupNote] = useState<string | null>(null);
   const [lookupBusy, setLookupBusy] = useState(false);
+  const [spiceLookupBusy, setSpiceLookupBusy] = useState(false);
+  const [spiceResult, setSpiceResult] = useState<SpiceData | null>(null);
+  const [spiceLookupError, setSpiceLookupError] = useState<string | null>(null);
 
   const toggleTrope = (t: Trope) =>
     setForm((f) => ({
@@ -190,6 +194,31 @@ export default function BookFormSheet({ open, onClose, book, remoteOwnerId, remo
   const handleLookup = useCallback(() => {
     void runLookup(form.isbn);
   }, [runLookup, form.isbn]);
+
+  // Spice lookup — real ratings from the readark API, cached permanently
+  // per title so the API is only hit on a cache miss (~1 request / second).
+  const runSpiceLookup = useCallback(async () => {
+    const title = form.title.trim();
+    if (!title || spiceLookupBusy) return;
+    setSpiceLookupBusy(true);
+    setSpiceLookupError(null);
+    setSpiceResult(null);
+    try {
+      const data = await lookupSpice(title, form.author.trim() || null, defaultSpiceDeps());
+      if (data) setSpiceResult(data);
+      else setSpiceLookupError('No rating found for this title — the manual picker above is still right there.');
+    } catch {
+      setSpiceLookupError('The spice lookup failed — check your connection and try again.');
+    } finally {
+      setSpiceLookupBusy(false);
+    }
+  }, [form.title, form.author, spiceLookupBusy]);
+
+  const applySpice = useCallback(() => {
+    if (!spiceResult) return;
+    setForm((f) => ({ ...f, spice: spiceResult.spice ?? f.spice }));
+    setSpiceResult(null);
+  }, [spiceResult]);
 
   // The preview image for a valid ISBN — derived from the ISBN itself so it
   // works even when the archive.org doc has no cover.
@@ -529,6 +558,68 @@ export default function BookFormSheet({ open, onClose, book, remoteOwnerId, remo
           <legend className="mb-1.5 text-xs font-semibold tracking-wide text-ink-soft uppercase">
             Spice <span className="font-normal normal-case text-ink-soft/80">(romance only)</span>
           </legend>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => void runSpiceLookup()}
+              disabled={spiceLookupBusy || !form.title.trim()}
+              className="flex h-9 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:border-flame hover:text-flame disabled:opacity-50"
+              title={form.title.trim() ? 'Look up the real spice rating for this title (cached permanently — readark.app)' : 'Enter a title first'}
+            >
+              {spiceLookupBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Flame className="h-3.5 w-3.5" />}
+              {spiceLookupBusy ? 'Looking up…' : 'Look up spice'}
+            </button>
+            <a
+              href="https://readark.app/developers/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[11px] font-medium text-ink-soft underline decoration-dotted underline-offset-2 hover:text-caramel"
+              title="Spice ratings via Readark — free data, cached per title"
+            >
+              via readark.app
+            </a>
+          </div>
+          {spiceLookupError ? (
+            <p className="mb-2 text-xs font-medium text-danger" role="alert">{spiceLookupError}</p>
+          ) : null}
+          {spiceResult ? (
+            <div className="mb-2 rounded-xl border border-flame/40 bg-flame/10 p-3" role="status">
+              <p className="text-xs font-semibold text-ink">
+                Readark rates <span className="text-flame">{spiceResult.title}</span>
+                {spiceResult.author ? ` by ${spiceResult.author}` : ''}
+                {' — '}
+                <span className="text-flame">{spiceResult.spice != null ? `${spiceResult.spice}/5 spice` : 'not rated yet'}</span>
+              </p>
+              <div className="mt-2 flex items-center gap-2">
+                {spiceResult.spice != null && (
+                  <button
+                    type="button"
+                    onClick={applySpice}
+                    className="flex h-9 items-center gap-1.5 rounded-xl bg-mocha px-3 text-xs font-semibold text-cream transition-colors hover:bg-mocha/90"
+                  >
+                    Apply {spiceResult.spice}/5
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSpiceResult(null)}
+                  className="flex h-9 items-center rounded-xl border border-line px-3 text-xs font-semibold text-ink-soft transition-colors hover:bg-ink/5"
+                >
+                  Dismiss
+                </button>
+                {spiceResult.permalink ? (
+                  <a
+                    href={spiceResult.permalink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="ml-auto text-[11px] font-medium text-ink-soft underline decoration-dotted underline-offset-2 hover:text-caramel"
+                  >
+                    Book page
+                  </a>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"

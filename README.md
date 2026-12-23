@@ -56,6 +56,13 @@ docs/         spec, terrakube setup
 - **Accounts** — email/password auth (or Google SSO, M9). Delete your account from Settings (typed-email confirm; wipes Firestore + local state + the auth user).
 - **Sharing** — share your library with someone else in Settings ("Share your library"). The owner sees, inline, who they've shared with ("With access" + "Pending" lists, with revoke/cancel) — every invite goes through a small invite sheet: **by email** or **by handle (@handle)**. You invite as **Librarian** (view + manage — checkout/return, add/edit/delete books and copies) or **Patron** (read-only). Nothing is shared until they accept — no email is sent; the invitation lives inside Bookbound. Shared books appear inline in the Library tagged "Shared by <label>" — no separate section. In Settings → "Name & handle" you set your name + handle **and the label you present** — email / first name / full name / handle (no "none") — that's frozen into the share at invite time ("Shared by Dan Manners", "Shared by @danmanners"), display-only. Handle invites always present as the handle. The add-book sheet (+ FAB) lets you pick WHICH shared library (Librarian-access only) to add a book to, defaulting to your own library. The target leaves with a "Leave" button on the shared library. Revocation cuts access at the next read (the rules check the live share, not the membership doc left behind). Covered by emulator rules tests (`bun run test:rules`) — the sharing boundary, not just the happy path.
 - **Name & handle** — Settings → "Name & handle" (first/last + optional @handle), persisted with the settings doc and copied onto the share at invite time for display.
+- **Spice meter** — a real rating from the free Readark Book Data API, via
+  a "Look up spice" button in the add/edit form. Results are cached permanently
+  in a shared Firestore collection (`spiceCache/{slug}` — append-only, no user
+  data), so the API is only hit on a cache miss (~1 request/second via a
+  client-side queue; the API is unauthenticated and free). Cache hits serve
+  with zero network calls. Ratings shown carry Readark's required credit
+  ("via readark.app" + the book's own page link).
 - **Shelf add** — the Add-book form offers "Add a copy to a shelf" — pick an existing shelf (and a condition) when adding a book; the copy is created with the book. In the shared library, the same form places the copy in the owner's shelf.
 - **App updates** — the PWA registers in `prompt` mode; when a new version is waiting, a small modal offers to reload (never on a first-ever load).
 

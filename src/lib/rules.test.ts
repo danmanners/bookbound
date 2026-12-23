@@ -376,3 +376,60 @@ describe('handle invites', () => {
   });
 });
 
+
+describe('spice cache — shared, permanent, validated', () => {
+  const CACHE_DOC = {
+    slug: 'the-poison-daughter',
+    title: 'The Poison Daughter',
+    author: 'Sheila Masterson',
+    spice: 2,
+    darkness: 3,
+    permalink: 'https://readark.app/product/the-poison-daughter/',
+    fetchedAt: '2026-12-23T00:00:00.000Z',
+    source: 'readark'
+  };
+
+  it('lets a signed-in user read the cache', async () => {
+    const db = targetCtx().firestore();
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'spiceCache', 'the-poison-daughter'), CACHE_DOC);
+    });
+    await assertSucceeds(getDoc(doc(db, 'spiceCache', 'the-poison-daughter')));
+  });
+
+  it('lets a signed-in user cache a valid rating', async () => {
+    const db = targetCtx().firestore();
+    await assertSucceeds(setDoc(doc(db, 'spiceCache', 'the-poison-daughter'), CACHE_DOC));
+  });
+
+  it('rejects an unauthenticated read', async () => {
+    const db = testEnv.unauthenticatedContext().firestore();
+    await assertFails(getDoc(doc(db, 'spiceCache', 'the-poison-daughter')));
+  });
+
+  it('rejects a doc with an out-of-range spice', async () => {
+    const db = targetCtx().firestore();
+    await assertFails(setDoc(doc(db, 'spiceCache', 'the-poison-daughter'), { ...CACHE_DOC, spice: 9 }));
+  });
+
+  it('rejects a doc with the wrong source', async () => {
+    const db = targetCtx().firestore();
+    await assertFails(setDoc(doc(db, 'spiceCache', 'the-poison-daughter'), { ...CACHE_DOC, source: 'evil' }));
+  });
+
+  it('rejects overwriting an existing cache entry (append-only)', async () => {
+    const db = targetCtx().firestore();
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'spiceCache', 'the-poison-daughter'), CACHE_DOC);
+    });
+    await assertFails(setDoc(doc(db, 'spiceCache', 'the-poison-daughter'), { ...CACHE_DOC, spice: 5 }));
+  });
+
+  it('rejects deletes', async () => {
+    const db = targetCtx().firestore();
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'spiceCache', 'the-poison-daughter'), CACHE_DOC);
+    });
+    await assertFails(deleteDoc(doc(db, 'spiceCache', 'the-poison-daughter')));
+  });
+});
