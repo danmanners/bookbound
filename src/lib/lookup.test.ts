@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { archiveOrgProvider, lookupISBN, isbn13To10, isbn10To13, type BookMetadata } from './lookup';
+import { archiveOrgProvider, defaultLookupProvider, googleBooksProvider, lookupISBN, isbn13To10, isbn10To13, type BookMetadata } from './lookup';
 
 function mockFetch(payload: unknown, ok = true) {
   return vi.fn(async () => ({ ok, json: async () => payload }) as Response);
@@ -124,6 +124,83 @@ describe('archiveOrgProvider.fetchByISBN', () => {
     }));
     const meta = await archiveOrgProvider.fetchByISBN('9780743273565');
     expect(meta?.author).toBe('Author A');
+  });
+});
+
+describe('googleBooksProvider.fetchByISBN', () => {
+  it('parses a proxy response into book metadata', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ items: [{ title: 'The Meritocracy Trap', author: 'Daniel Markovits', year: 2019, isbn: '9780735221994' }] })
+    } as Response)));
+    const meta = await googleBooksProvider.fetchByISBN('9780735221994');
+    expect(meta).toEqual<BookMetadata>({
+      title: 'The Meritocracy Trap',
+      author: 'Daniel Markovits',
+      year: 2019,
+      isbn: '9780735221994',
+      coverUrl: 'https://covers.openlibrary.org/b/isbn/9780735221994-M.jpg'
+    });
+  });
+
+  it('requests /api/books with the ISBN-13 query', async () => {
+    const fetch = vi.fn(async () => ({ ok: true, json: async () => ({ items: [{ title: 'T', author: 'A', year: 2020 }] }) } as Response));
+    vi.stubGlobal('fetch', fetch);
+    await googleBooksProvider.fetchByISBN('9780743273565');
+    const url = (fetch.mock.calls[0] as unknown as [string])[0];
+    expect(url).toContain('/api/books?q=isbn:');
+    expect(decodeURIComponent(url)).toContain('isbn:9780743273565');
+  });
+
+  it('returns null when the proxy has no items', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ items: [] }) } as Response)));
+    expect(await googleBooksProvider.fetchByISBN('9780743273565')).toBeNull();
+  });
+
+  it('returns null on a non-ok response', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 502, json: async () => ({ error: 'x' }) } as Response)));
+    expect(await googleBooksProvider.fetchByISBN('9780743273565')).toBeNull();
+  });
+
+  it('returns null on fetch throw (service down)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('network down'); }));
+    expect(await googleBooksProvider.fetchByISBN('9780743273565')).toBeNull();
+  });
+});
+
+describe('defaultLookupProvider', () => {
+  it('falls back to the proxy when archive.org finds nothing', async () => {
+    // archive.org finds nothing (empty docs) — proxy returns the book
+    const fetch = vi.fn(async (url: string) => {
+      if (url.includes('advancedsearch.php')) {
+        return { ok: true, json: async () => ({ response: { numFound: 0, docs: [] } }) } as Response;
+      }
+      return {
+        ok: true,
+        json: async () => ({ items: [{ title: 'Meritocracy', author: 'A', year: 2019 }] })
+      } as Response;
+    });
+    vi.stubGlobal('fetch', fetch);
+    const meta = await defaultLookupProvider.fetchByISBN('9780743273565');
+    expect(meta?.title).toBe('Meritocracy');
+    // archive.org tried the 10-digit and 13-digit forms (both empty), then the proxy
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not call the proxy when archive.org succeeds', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.includes('advancedsearch.php')) {
+        return { ok: true, json: async () => ({ response: { numFound: 1, docs: [{ title: 'Gatsby', creator: 'Fitzgerald', year: 2020 }] } }) } as Response;
+      }
+      return { ok: true, json: async () => ({ items: [{ title: 'Should not reach', author: 'X', year: 2020 }] }) } as Response;
+    }));
+    const meta = await defaultLookupProvider.fetchByISBN('9780743273565');
+    expect(meta?.title).toBe('Gatsby');
+  });
+
+  it('returns null when both sources find nothing', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ response: { docs: [] }, items: [] }) } as Response)));
+    expect(await defaultLookupProvider.fetchByISBN('9780743273565')).toBeNull();
   });
 });
 

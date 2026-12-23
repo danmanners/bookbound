@@ -147,8 +147,52 @@ export const archiveOrgProvider: LookupProvider = {
   }
 };
 
-/** Default provider — no network in tests (swap via dependency injection). */
-export const defaultLookupProvider: LookupProvider = archiveOrgProvider;
+/**
+ * Google Books fallback — the internal /api/books proxy (bookbound-worker),
+ * which keeps the API key server-side. Used when archive.org finds nothing
+ * (archive.org is flaky/sparse for modern books). Server-side call: it
+ * shares the app origin — no CORS, no key in the browser.
+ */
+export const googleBooksProvider: LookupProvider = {
+  async fetchByISBN(isbn) {
+    const clean = normalizeISBN(isbn);
+    if (clean.length !== 13 && clean.length !== 10) return null;
+    try {
+      const res = await fetch(`/api/books?q=isbn:${encodeURIComponent(clean)}&max=1`, {
+        headers: { Accept: 'application/json' }
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as {
+        items?: { title?: string; author?: string; year?: number | null }[];
+      };
+      const item = data?.items?.[0];
+      if (!item?.title) return null;
+      return {
+        title: item.title,
+        author: item.author ?? '',
+        year: typeof item.year === 'number' && Number.isFinite(item.year) ? item.year : null,
+        isbn: clean,
+        // Cover stays Open Library — same endpoint as the app everywhere.
+        coverUrl: coverUrlFor(clean)
+      };
+    } catch {
+      return null;
+    }
+  }
+};
+
+/**
+ * Default provider — no network in tests (swap via dependency injection).
+ * archive.org first (keyless, broad coverage), then the internal proxy
+ * (Google Books — covers books archive.org misses or returns garbage for).
+ */
+export const defaultLookupProvider: LookupProvider = {
+  async fetchByISBN(isbn) {
+    return (
+      (await archiveOrgProvider.fetchByISBN(isbn)) ?? (await googleBooksProvider.fetchByISBN(isbn))
+    );
+  }
+};
 
 export async function lookupISBN(
   isbn: string,

@@ -14,6 +14,7 @@ const Library = lazy(() => import('./screens/Library'));
 const BookDetail = lazy(() => import('./screens/BookDetail'));
 const Discover = lazy(() => import('./screens/Discover'));
 const Shelves = lazy(() => import('./screens/Shelves'));
+const ShelfDetail = lazy(() => import('./screens/ShelfDetail'));
 const Stats = lazy(() => import('./screens/Stats'));
 const Settings = lazy(() => import('./screens/Settings'));
 const AuthScreen = lazy(() => import('./screens/AuthScreen'));
@@ -42,6 +43,7 @@ export default function App() {
               <Route path="library" element={<Library />} />
               <Route path="library/:id" element={<BookDetail />} />
               <Route path="discover" element={<Discover />} />
+              <Route path="shelves/:id" element={<ShelfDetail />} />
               <Route path="shelves" element={<Shelves />} />
               <Route path="stats" element={<Stats />} />
               <Route path="settings" element={<Settings />} />

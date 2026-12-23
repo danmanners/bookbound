@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Package, Plus, Trash2, MapPin, Pencil, X, AlertCircle, CircleCheck } from 'lucide-react';
 import { useBookbound } from '../store/store';
 import type { ShelfLocation } from '../lib/model';
@@ -19,6 +20,7 @@ interface ShelfFormState {
 const EMPTY_FORM: ShelfFormState = { id: null, name: '', room: '', capacity: '30' };
 
 export default function Shelves() {
+  const navigate = useNavigate();
   const locations = useBookbound((s) => s.locations);
   const copies = useBookbound((s) => s.copies);
   const books = useBookbound((s) => s.books);
@@ -166,15 +168,20 @@ export default function Shelves() {
           return (
             <section key={loc.id} className="overflow-hidden rounded-3xl border border-line bg-surface shadow-card" aria-label={loc.name}>
               <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
-                <div className="flex min-w-0 items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => navigate(`/shelves/${loc.id}`)}
+                  className="flex min-w-0 items-center gap-2.5 text-left"
+                  aria-label={`Open ${loc.name}`}
+                >
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-mocha/15 text-mocha">
                     <MapPin className="h-4.5 w-4.5" />
                   </span>
                   <div className="min-w-0">
-                    <h2 className="truncate font-display text-base font-semibold text-ink">{loc.name}</h2>
+                    <h2 className="truncate font-display text-base font-semibold text-ink underline-offset-2 hover:underline">{loc.name}</h2>
                     {loc.room && <p className="truncate text-[11px] text-ink-soft">{loc.room}</p>}
                   </div>
-                </div>
+                </button>
                 <div className="flex shrink-0 items-center gap-1">
                   <button
                     type="button"
@@ -211,11 +218,18 @@ export default function Shelves() {
                       const statusColor = c.status === 'checked-out' ? 'bg-amber/15 text-amber-900' : c.status === 'lost' ? 'bg-danger/15 text-danger' : 'bg-sage/15 text-sage';
                       return (
                         <li key={c.id} className="flex items-center gap-3 py-2">
-                          {book ? <Cover spec={book.cover} size={34} /> : <span className="h-9 w-6" />}
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold text-ink">{book?.title ?? 'Unknown book'}</p>
-                            <p className="truncate text-xs text-ink-soft">{COPY_CONDITION_LABEL[c.condition]}</p>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/library/${c.bookId}`)}
+                            className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                            aria-label={`Open ${book?.title ?? 'book'}`}
+                          >
+                            {book ? <Cover spec={book.cover} size={34} /> : <span className="h-9 w-6" />}
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-semibold text-ink">{book?.title ?? 'Unknown book'}</p>
+                              <p className="truncate text-xs text-ink-soft">{COPY_CONDITION_LABEL[c.condition]}</p>
+                            </div>
+                          </button>
                           <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${statusColor}`}>
                             {COPY_STATUS_LABEL[c.status]}
                           </span>
