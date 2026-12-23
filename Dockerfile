@@ -3,7 +3,7 @@
 # ---------- Build stage ----------
 # Latest bun (1.5.0) — the lockfile is pinned, and the project is built with
 # the same bun that is declared in package.json.
-FROM oven/bun:1.5.0 AS build
+FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 AS build
 WORKDIR /app
 
 # Public-by-design Firebase client config (same values ship in the browser
@@ -36,7 +36,7 @@ RUN bun run build
 
 # ---------- Serve stage ----------
 # Latest unprivileged nginx (1.31.7-alpine3.24) — runs as uid 101, port 8080
-FROM nginxinc/nginx-unprivileged:1.31.7-alpine3.24 AS serve
+FROM nginxinc/nginx-unprivileged:1.31.7-alpine3.24@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS serve
 
 # SPA config (static — copied from the build context)
 COPY build/nginx.conf /etc/nginx/conf.d/default.conf
