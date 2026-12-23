@@ -524,7 +524,14 @@ separate app or backend.
 - **Rules under test** — `bun run test:rules` (emulator): invitation
   lifecycle, membership verification (no membership without a proven
   invitation), cross-user read access, revoke cutting access, role
-  separation (librarian writes vs patron read-only).
+  separation (librarian writes vs patron read-only), the owner's
+  pre-check read of a nonexistent share in its own id space (the
+  invite flow — the deterministic share id `${ownerId}__${slug}` scopes it).
+- **Pre-check scoping** — the client reads the share doc before writing
+  (to warn about an already-pending invite). A nonexistent share is
+  denied by default; the rules allow the read only when the share id's
+  owner segment equals `request.auth.uid` — another owner's id space
+  stays sealed.
 
 ## 12. Performance budget
 

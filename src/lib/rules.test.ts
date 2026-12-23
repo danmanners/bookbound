@@ -115,6 +115,19 @@ describe('sharing invitation lifecycle', () => {
     await assertSucceeds(getDocs(q));
   });
 
+  it('lets the owner list its own invites by ownerId (the outgoing-invites listener)', async () => {
+    // The client runs shares where ownerId == uid as an onSnapshot listener.
+    // The rules must allow the list — every result satisfies owner read.
+    const shareId = 'owner-uid-1__target_example_com';
+    const ownerDb = ownerCtx().firestore();
+    await assertSucceeds(setDoc(doc(ownerDb, 'shares', shareId), pendingShare().data));
+    const q = query(collection(ownerDb, 'shares'), where('ownerId', '==', OWNER.uid));
+    await assertSucceeds(getDocs(q));
+    // … and the query cannot enumerate another owner's invites
+    const q2 = query(collection(ownerDb, 'shares'), where('ownerId', '==', 'someone-else'));
+    await assertFails(getDocs(q2));
+  });
+
   it('lets only the target flip pending → accepted', async () => {
     const ownerDb = ownerCtx().firestore();
     await assertSucceeds(setDoc(doc(ownerDb, 'shares', 's-1'), pendingShare().data));
@@ -216,6 +229,19 @@ describe('membership + shared library access', () => {
     // the membership doc still exists in the target's collection — the rules must not
     // grant access through it any more (the share is gone)
     await assertFails(getDoc(doc(targetDb, 'users', OWNER.uid, 'books', 'book-1')));
+  });
+
+  it('allows the owner to pre-check a NONEXISTENT share before inviting (the exact client flow)', async () => {
+    // The client reads the share doc (getDoc) before writing — for a fresh
+    // email there is no doc yet. The read must succeed even though the
+    // doc does not exist; a denied pre-check is the reported "missing or
+    // insufficient permissions" share-invite failure. The pre-check is
+    // scoped to the owner's own id space: the share id is deterministic
+    // (`${ownerId}__${slug}`), so another owner's id space must stay sealed.
+    const ownerDb = ownerCtx().firestore();
+    await assertSucceeds(getDoc(doc(ownerDb, 'shares', 'owner-uid-1__brand_new_email_com')));
+    await assertFails(getDoc(doc(ownerDb, 'shares', 'third-uid-1__someone_else_com')));
+    await assertFails(getDoc(doc(ownerDb, 'shares', 'does-not-exist')));
   });
 
   it('keeps private collections sealed to their owner (no sharing by accident)', async () => {

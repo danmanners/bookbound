@@ -161,8 +161,15 @@ service cloud.firestore {
 
     // --- Shares (cohabitation) ─────────────────────────────────────────────
     match /shares/{shareId} {
-      // Owner (list) and target (by email) may read.
-      allow read: if isSignedIn() && (resource.data.ownerId == request.auth.uid || resource.data.targetEmail == request.auth.token.email);
+      // Owner (list) and target (by email) may read. A signed-in owner may
+      // also pre-check a NONEXISTENT share in their own id space (the
+      // client reads the doc before writing — a fresh email has no doc yet).
+      // The share id is deterministic: `${ownerId}__${slug}` — the first
+      // segment is the owner, so the pre-check is scoped to that id space.
+      allow read: if resource == null
+        ? (isSignedIn() && shareId.split('__')[0] == request.auth.uid)
+        : (resource.data.ownerId == request.auth.uid
+          || resource.data.targetEmail == request.auth.token.email);
       // Only the owner invites, in `pending` form.
       allow create: if isSignedIn() && request.resource.data.ownerId == request.auth.uid && isValidShareData();
       // Only the target flips pending → accepted (and the accepted fields
