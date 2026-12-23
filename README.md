@@ -21,6 +21,7 @@ bun install          # install deps (lockfile-frozen reproducible)
 bun run dev          # dev server — open the printed URL (localhost:5173)
 bun run check        # tsc + eslint + vitest in one gate
 bun run test         # vitest only
+bun run test:rules   # Firestore rules suite against the local emulator (needs the emulator)
 bun run build        # typecheck + production build → dist/
 ```
 
@@ -42,7 +43,7 @@ src/store/    zustand store (persisted); actions are the only writers
 src/components/ shared UI (Shell, EmptyState, Cover, Charts…)
 src/screens/  one file per route (lazy-loaded)
 src/test/     vitest setup + colocated tests
-infra/        OpenTofu/Terraform for the Firebase backend (post-MVP)
+infra/        OpenTofu/Terraform for the Firebase backend + shared Firestore rules (sharing boundary)
 docs/         spec, terrakube setup
 ```
 
@@ -53,6 +54,7 @@ docs/         spec, terrakube setup
 - **Physical library** — locations with capacity, conditions, checkout/return with overdue alerts.
 - **Sync** — Firestore-first, offline-first (localStorage cache), profile-per-user, App Check enforced.
 - **Accounts** — email/password auth (or Google SSO, M9). Delete your account from Settings (typed-email confirm; wipes Firestore + local state + the auth user).
+- **Sharing** — share your library with someone else in Settings ("Share your library"). You invite by email as **Librarian** (view + manage — checkout/return) or **Patron** (read-only). Nothing is shared until they accept — no email is sent; the invitation lives inside Bookbound. Revocation cuts access at the next read (the rules check the live share, not the membership doc left behind). Covered by emulator rules tests (`bun run test:rules`) — the sharing boundary, not just the happy path.
 
 ## Internal books proxy (`bookbound-worker`)
 
