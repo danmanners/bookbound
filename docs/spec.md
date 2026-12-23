@@ -199,9 +199,9 @@ UI: shell, Cover, RatingStars, Sheet, Stat, Charts), `screens/` (one file per
 route), `test/` (vitest). Pure logic in `lib/` is unit-tested; the store is
 tested via actions. Charts are hand-rolled SVG (no chart library).
 
-**PWA:** standalone display, theme colors, generated icons (SVG → PNGs incl.
-maskable), `generateSW`, `autoUpdate`, precache the shell. Offline works from
-first load.
+**PWA:** standalone display, theme colors (`#3b2718` espresso, background
+`#f3e8d7`), generated icons (SVG → PNGs incl. maskable), `generateSW`,
+`autoUpdate`, precache the shell. Offline works from first load.
 
 **Testing:** unit tests for stats/streaks/loans/goals/store actions, ISBN-13
 checksum validation, and scan-result → form-prefill mapping (pure functions,
@@ -242,19 +242,69 @@ Mobile-first shell: max-width ~430px content on small screens, real layout on
 ≥lg (sidebar + content). Bottom tab bar (Home / Library / Discover / Shelves /
 Stats) with safe-area padding; FAB for Add Book.
 
-- Warm paper background (`#f6f1e8`), ink text (`#211d18`), berry accent
-  (`#a03048`, romance), gold (`#c98a2d`), sage, slate-muted
-- Fraunces (display) + Inter (body), system-fallback stacks
-- Spice motif: 1–5 orange flames (`#d6562a` filled / muted hollow) for romance
-  titles — flame counts, never hearts; romance identity reads as heat, not
-  decoration
-- Status palette: want = sky, reading = amber, read = emerald, reread = violet
-- `.md` cards, rounded-2xl, 1px ink/10 borders, soft shadows
-- Reduced-motion respected; animations are transform/opacity only
-- Touch targets ≥ 44px; focus-visible rings; all icon buttons have labels
-- Empty states everywhere, with CTAs; loading gets a skeleton, never a spinner
+**Mood: a cozy bookshop coffee shop** — warm, crafted, parchment-and-espresso.
+Soft shadows, rounded corners, no grey-on-white SaaS. Surfaces look like
+paper under warm lamp light; nothing feels cold or sterile.
 
-## 8. Architecture rules
+- Palette:
+  - background `#f3e8d7` (latte cream) · surface `#fbf5ea` (card cream) ·
+    raised `#fff9ef` (popped card)
+  - ink `#3b2718` (espresso) — body text, high contrast on all cream
+  - accent (primary) `#7c4a2d` (roasted mocha) — buttons with cream text
+  - secondary `#b57a4a` (caramel) — highlights, ring fills, active tab
+  - sage `#6d7f5e` (eucalyptus) — read status, "in good shape", plant touches
+  - plum `#7d4b62` — reread / deeper-read accent
+- Spice motif: 1–5 flames (`#cf5f2e` filled / `#e4cfae` hollow), level label on
+  hover/focus — romance reads as heat, not hearts
+- Status palette: want = soft slate blue `#5b7d8a` (resting) · reading = honey
+  `#b57a4a` (warm, in progress) · read = eucalyptus sage `#5f7355` · reread =
+  plum `#7d4b62`
+- Type: Fraunces (display, cozy serif) + Inter (body), system-fallback stacks
+- Cards: rounded-2xl, 1px `#3b2718`/10 borders, warm soft shadow
+  `0 1px 2px rgba(59,39,24,.08), 0 10px 28px -14px rgba(59,39,24,.28)`
+- Reduced-motion respected; animations are transform/opacity only
+- Touch targets ≥ 44px; focus-visible rings in espresso; all icon buttons labeled
+- Empty states everywhere, with CTAs; skeleton loading, never spinners
+
+## 8. Data & persistence
+
+**Short answer: there is no database server in v1.** The app is a static SPA;
+all state — books, copies, loans, shelving, settings — lives in the browser
+(localStorage, key `bookbound-v1`), persists across restarts, and never leaves
+the device. Kubernetes / the container have **no data plane**: no StatefulSet,
+no database, no PVC. The web container is stateless.
+
+What that buys: zero infrastructure, offline-first, instant to deploy, and
+microseconds of reads on a single device.
+
+What that costs: data is browser-local (per profile, per device). iOS/Safari
+can evict data under storage pressure; a user clearing site data loses their
+collection. Mitigations, all in v1:
+
+- versioned data envelope (`{ version: 1, ... }`) with a `migrate()` path for
+  any future schema change
+- full JSON **export/import** in Settings — one click backs the whole
+  collection up to a file
+- **reset to demo data** action (DevTools/seed) for a clean start or demo
+
+Why not the heavier options now (recorded as deliberate calls, not oversights):
+
+- **IndexedDB** — nice-to-have; far overkill for single-user, kilobyte-scale
+  metadata. Generated SVG covers mean no image blobs are stored at all, so
+  there is no payload to justify it yet.
+- **SQLite (WASM)** — real query power, but it puts SQL/WASM in the bundle and
+  adds infra that saves the user from nothing at this scale.
+- **Backend (Postgres + API, in k8s)** — the natural future step, with the
+  first slice already on the roadmap (see §11 **M8**, TODO: email auth). The
+  entire data model is plain serializable JSON, so a service can attach later
+  without rework: same shapes, new writer. Accounts, sync, multi-device and
+  sharing all live behind that wall. **Explicitly future work, not in v1.**
+
+Explicit non-goal for v1: a running Postgres or any k8s-managed database. The
+container ships no data, the app never asks for one, and persistence is the
+browser's job.
+
+## 9. Architecture rules
 
 - Pure logic in `lib/` — no React, no DOM — is imported by UI and unit tests
 - Store actions are the only state writers; components never mutate state
@@ -263,13 +313,55 @@ Stats) with safe-area padding; FAB for Add Book.
 - No external network calls in v1 — no REST, no telemetry, no fonts/CDN
 - Secrets: none. No `.env` in the repo
 
-## 9. Performance budget
+## 10. Future: authentication & sync
+
+**Status: TODO, post-MVP (after M7)** — tracked as **M8** in the milestones.
+Not built now; designed here so the MVP leaves a clean crack to widen.
+
+**Auth approach.** Basic **email-based authentication**, self-hosted:
+`better-auth` 1.7.x (MIT, TypeScript, framework-agnostic) on a small backend
+service. It ships exactly what's needed with no rework of the model:
+
+- email + password (bcrypt) with email verification, sign-in rate limiting,
+  and password reset
+- **magic-link** (passwordless) as an alternative sign-in path, via the
+  `magic-link` plugin — the "just email me a link" flow is likely the better
+  MVP for a personal app
+- **Google SSO** on the same config — `socialProviders.google` + the Google
+  OAuth client — the "later" slice of this TODO (**M9**), not a new
+  architecture
+- session management, account linking/unlinking, rate limiting, TypeScript
+  session inference out of the box
+
+**Shape of the backend (post-MVP, not built):**
+
+- New `api/` service in the repo (bun container, `oven/bun` base) beside the
+  web container. Postgres in k8s (StatefulSet + PVC + Service), with
+  **Drizzle ORM** + the better-auth schema (`user`, `session`, `account`,
+  `verification`).
+- Sync: on first sign-in the browser's local collection uploads as the
+  account's seed of truth; subsequent reads/writes come from the API and
+  re-hydrate the existing zustand/persist store — no client-side rework,
+  just a writer swap
+- Email delivery via SMTP (self-hosted) or a managed transactional email
+  provider behind a single `email` adapter — never vendor-locked to it
+- The nginx SPA is unchanged: same container, same port, same `/healthz` —
+  the backend is an additional Deployment behind the same ingress
+
+**Privacy:** auth data (email, sessions) lives entirely on our side; the app
+stores no other PII; SSO is opt-in, not required
+
+**What v1 does NOT do:** no sign-in screen, no accounts, no sync, no
+backend. The MVP keeps the current client-only, single-user, localStorage
+model and everything in §8 stays true.
+
+## 11. Performance budget
 
 - Initial JS (gz) ≤ 250 KB — lazy screens + fonts-on-interaction discipline
 - `LCP` < 2.5 s on a mid-tier phone on a decent connection (measured in M7)
 - Images: none (inline SVG covers), fonts preloaded, `preconnect` not needed
 
-## 10. Milestones
+## 12. Milestones
 
 - **M0** this spec — ✓ done
 - **M1** scaffold: bun, Vite 8, Tailwind 4, TS 6, ESLint 10, Vitest, PWA shell, README
@@ -283,7 +375,18 @@ Stats) with safe-area padding; FAB for Add Book.
 - **M6** PWA polish + container build + smoke test (port 8080, `/healthz`)
 - **M7** QA pass, README, final commit — Kubernetes manifests afterwards
 
-## 11. Risks & decisions
+**TODO (post-MVP, after M7):**
+
+- **M8** Email authentication (TODO): backend service (bun + better-auth +
+  Drizzle + Postgres), email verification, magic-link or password sign-in,
+  data migration from localStorage to the per-account store, sign-in/out in
+  Settings, sync-status indicator in the shell
+- **M9** Google SSO (TODO): add Google as an OAuth provider on the same
+  better-auth config, pick a Google Cloud OAuth client (client ID/secret,
+  consent screen + redirect URI), link/unlink account UI — no architecture
+  change, just one provider and one credential
+
+## 13. Risks & decisions
 
 | # | Risk / decision | Call |
 |---|---|---|
@@ -293,8 +396,9 @@ Stats) with safe-area padding; FAB for Add Book.
 | R4 | Fictional seed data | All titles/authors are original — no real book metadata copied (covers are generated SVG) |
 | R5 | App name & scope sign-off | "Bookbound" is a working name — confirm before M1 |
 | R6 | Camera + metadata lookup are browser-dependent | Scope to rear-camera ISBN scan on desktop/Android/iOS Chrome/Safari/Firefox via @zxing/browser; metadata lookup is best-effort (offline ⇒ ISBN-only form); failure never blocks cataloging |
+| R7 | Auth adds a backend + accounts + data migration — the biggest architecture change | Deferred to post-MVP on purpose; spec only fixes the shape (bun api service + Postgres + better-auth), no code yet. If it triggers before M7, stop and re-scope |
 
-## 12. Open questions for Dan
+## 14. Open questions for Dan
 
 1. **Name & scope** — approve "Bookbound" and the 3-pillar mashup, or adjust?
 2. **Pillar priority** — is Library → Physical → Discovery the right build order?
@@ -303,3 +407,6 @@ Stats) with safe-area padding; FAB for Add Book.
 4. **Export/import JSON** in the MVP — yes/no? (My call: yes, cheap, backs up the app.)
 5. **Container** — are we committed to `nginx-unprivileged` + port 8080 (the
    spec's contract for the later k8s manifests)?
+6. **Auth (post-MVP)** — password vs. magic-link (or both? better-auth
+   supports either) — and self-hosted Postgres (vs. a managed database) for
+   the future backend?
