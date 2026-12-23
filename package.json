@@ -14,7 +14,9 @@
     "lint": "eslint .",
     "check": "tsc --noEmit && eslint . && vitest run",
     "scan": "bun pm scan",
-    "icons": "pwa-assets-generator"
+    "icons": "pwa-assets-generator",
+    "smoke": "bash scripts/smoke.sh",
+    "container:build": "podman build --format docker -t bookbound:0.2.0 ."
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "5.3.2",
