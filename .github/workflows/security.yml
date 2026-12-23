@@ -1,0 +1,41 @@
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  secret-scan:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v3
+        with:
+          version: latest
+      # Fails the job (and the commit) if any secret material is detected.
+      # Fails FAST (<2 min) — this is the first leg of the revocation SLA:
+      # a detection here means the leaked credential is revoked immediately —
+      # see SECURITY.md.
+
+  dependency-scan:
+    name: Dependency vulnerabilities
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+      - name: Install (frozen lockfile)
+        run: bun install --frozen-lockfile
+      - name: Audit dependencies (bun pm scan)
+        run: bun pm scan

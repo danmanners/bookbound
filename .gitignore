@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Local config & secrets — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+serviceAccount*.json
+**/service-account*.json
+
+# Tooling / OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+*.log
+coverage/

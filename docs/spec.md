@@ -206,8 +206,9 @@ tested via actions. Charts are hand-rolled SVG (no chart library).
 **Testing:** unit tests for stats/streaks/loans/goals/store actions, ISBN-13
 checksum validation, and scan-result → form-prefill mapping (pure functions,
 no camera/network in tests — metadata lookup is mocked behind a provider
-interface); a `bun run build` gate; `bun run test` and `bun run lint` in CI
-(CI is a later milestone, but the scripts exist from M1).
+interface); a `bun run build` gate; `bun run test` and `bun run lint` in CI.
+The security gate — `.github/workflows/security.yml` (gitleaks + `bun pm
+scan`) plus the pre-commit hook — exists from M1, before the app does.
 
 ## 6. Containerization (spec now, implement at M7)
 
@@ -285,7 +286,7 @@ storage pressure can evict it. Mitigations, all in v1:
   collection up to a file
 - **reset to demo data** action for a clean start or demo
 
-**The real persistence arrives with M8 (see §10):** a managed
+**The real persistence arrives with M8 (see §11):** a managed
 Firebase backend — Firestore (per-user document collections) for the
 collection data, Firebase Auth for accounts — reachable from the SPA with the
 Firebase JavaScript SDK. LocalStorage remains as the offline cache /
@@ -309,7 +310,7 @@ Why not heavier options now (recorded as deliberate calls, not oversights):
 
 Explicit non-goal for v1: accounts, sync, multi-device, a running database —
 the browser is the database. **None of that is needed to ship Pillar A–C;**
-persistence is the one thing that needs a decision and it's in §10.
+persistence is the one thing that needs a decision and it's in §11.
 
 ## 9. Architecture rules
 
@@ -323,9 +324,96 @@ persistence is the one thing that needs a decision and it's in §10.
   network path, isolated behind a writer interface
 - Secrets: none in v1. No `.env` in the repo (later: Firebase config is
   public-by-design, passed via build-time env on a separate config file —
-  never committed)
+  never committed). The full security posture is §10
 
-## 10. Authentication & persistence (post-MVP)
+## 10. Security
+
+Security is designed as a constraint on every milestone, not a checklist pass —
+the rule of thumb: **fail closed**, **nothing in the repo that can be abused**,
+**every gate enforced by tooling** (not by discipline).
+
+### Threat model (what we actually defend against)
+
+The app is a static PWA: no server, no accounts, no backend. Threats ranked:
+(1) something secret leaking into the repository, a bundle, or a network
+response; (2) data bleeding across users via a misconfigured Firestore rule;
+(3) supply-chain / dependency vulnerabilities; (4) container escape and
+dependency abuse at the edge. 100% cannot be promised — the honest goal is
+fail-closed at every layer plus a forced, fast, auditable path when any layer
+breaks.
+
+### Secrets — the real rule
+
+- **v1 ships zero secrets.** No keys, no accounts, no endpoints. The only outbound
+  call is Archive.org (keyless, CORS-open). Nothing exists to leak.
+- **Firebase client config is *not* a secret** — it is an identifier, public
+  by design in the client bundle (it ships in the web app, like a public
+  Google Analytics property ID). The gate is **HTTP-referrer-restricted API key
+  + Firebase App Check + per-user Firestore security rules**, never the key.
+  App Check must be enforced before the SDK can reach Firestore/Auth from a
+  browser — without it, the key is not the protection it's sometimes imagined to be.
+- **There is no service-account / Admin SDK / signing key anywhere in the repo or
+  the client bundle.** If a backend is ever added, those live in server-side
+  k8s secrets, never in the image, never in env files, never in git.
+- **Google SSO in the SPA uses the public-client (PKCE) flow** — no OAuth client
+  secret in the browser. The one credential that could ever be a confidential
+  secret stays server-side; minimum: the OAuth client **ID** (public config)
+  only.
+- **`.env`/`.env.*`/private keys are gitignored** and blocked by the
+  pre-commit hook; no `.env` is ever committed (Firebase config is injected at
+  build time from a local, ignored config path — public-by-design values, never
+  committed or duplicated into the repo).
+- **Two-minute revocation (the SLA):** if any credential ever lands in a commit,
+  CI fails within seconds → the leaked credential is **revoked/rotated within
+  2 minutes** (the runbook below), before it is exposed or reused. Pre-commit
+  blocks it entirely so it can never land.
+
+### How the two-minute revocation is enforced
+
+- **gitleaks** runs pre-commit (`git config core.hooksPath scripts/hooks`) and
+  in CI on every push (`.github/workflows/security.yml`) — a hit fails the
+  commit/push, never silently lands
+- **`bun pm scan`** fails the build on known-vulnerable dependencies
+- the runbook in `SECURITY.md` is the operational source of truth (detect →
+  revoke → rotate → verify → note + document); it is measured in minutes, not
+  days, by rehearsing it at M6
+
+### Platform & delivery hardening
+
+- nginx serves the SPA with: `Content-Security-Policy` (self + inline styles
+  only — no third-origin scripts, images, connections), `Strict-Transport-Security`
+  once TLS terminates at the ingress, `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY` (or `frame-ancestors`), `Referrer-Policy: no-referrer`,
+  and a `Permissions-Policy` that permits camera for self only (barcode
+  scanning) and explicitly forbids everything else
+- the web container runs as non-root (`nginxinc/nginx-unprivileged`, uid 101),
+  read-only filesystem, `no-new-privileges`, all capabilities dropped, no
+  secrets baked into the image
+- the SPA is `Cache-Control: no-cache` on `/index.html`; immutable caching
+  only on fingerprinted `/assets/*`
+
+### Auth & data (post-MVP)
+
+- **Firestore security rules**: default deny; per-user collections partitioned
+  by `request.auth.uid`; read/write only to the owner's data; writes never
+  trusted blindly — rules validate shape (required fields, types, size caps)
+  in the rule, not the client
+- **Sessions**: Firebase Auth tokens are never logged, never persisted beyond
+  IndexedDB by the SDK, and are cleared on sign-out; sign-in/sign-out never
+  exports data to a third party
+- **No PII** beyond email + uid; no telemetry, no analytics, no crash
+  reporting, no read-side callbacks beyond what the app calls
+
+### Verification gates (enforced by tooling, not discipline)
+
+| Gate | Enforced by |
+|---|---|
+| No secrets in repo | pre-commit hook + gitleaks (CI) — fail fast, non-negotiable |
+| No vulnerable deps | `bun pm scan` in CI |
+| Permissions scoped | Firestore rules + `App Check` + HTTP-restricted API key (tested) |
+| Container posture | non-root image + nginx headers (smoke-tested at M6) |
+
+## 11. Authentication & persistence (post-MVP)
 
 **Status: TODO — the "things are actually persistent" slice, M8/M9 (after M7).**
 Not built now; designed here so the MVP leaves a clean crack to widen. The
@@ -374,21 +462,21 @@ The cheapest honest way to make data real, with zero k8s-side data plane:
   upload of the existing collection on first sign-in, then live sync),
   Settings sign-in/out, sync-status indicator in the shell
 - **M9**: Google SSO — one provider checkbox + Google Cloud OAuth client
-  (client ID/secret, consent screen + authorized redirect URI), no new
-  architecture
+  **ID** via the SPA's public-client/PKCE flow (consent screen + authorized
+  redirect URI; **no client secret in the browser**), no new architecture
 - **Privacy**: auth data (email, sessions) is managed by Firebase — emails
   visible to Google only; no other PII; SSO is opt-in
 - **v1 keeps exactly its current shape** — no sign-in screen, no accounts, no
   network, no Postgres. Everything in §8 stays true; the JS SDK stays out of
   the v1 bundle
 
-## 11. Performance budget
+## 12. Performance budget
 
 - Initial JS (gz) ≤ 250 KB — lazy screens + fonts-on-interaction discipline
 - `LCP` < 2.5 s on a mid-tier phone on a decent connection (measured in M7)
 - Images: none (inline SVG covers), fonts preloaded, `preconnect` not needed
 
-## 12. Milestones
+## 13. Milestones
 
 - **M0** this spec — ✓ done
 - **M1** scaffold: bun, Vite 8, Tailwind 4, TS 6, ESLint 10, Vitest, PWA shell, README
@@ -402,7 +490,7 @@ The cheapest honest way to make data real, with zero k8s-side data plane:
 - **M6** PWA polish + container build + smoke test (port 8080, `/healthz`)
 - **M7** QA pass, README, final commit — Kubernetes manifests afterwards
 
-**TODO (post-MVP, after M7) — see §10 for the persistence decision:**
+**TODO (post-MVP, after M7) — see §11 for the persistence decision:**
 
 - **M8** Actually-persistent data (TODO): Firebase project (Firestore +
   Firebase Auth), per-user collections + security rules, email/password or
@@ -410,23 +498,23 @@ The cheapest honest way to make data real, with zero k8s-side data plane:
   sign-in, then `onSnapshot` live sync), Settings sign-in/out, sync-status
   indicator in the shell
 - **M9** Google SSO (TODO): enable the Google provider in Firebase Auth, pick
-  a Google Cloud OAuth client (client ID/secret, consent screen + authorized
-  redirect URI), link/unlink account UI — one provider, one credential, no
-  new architecture
+  a Google Cloud OAuth client **ID** (public client — PKCE flow, authorized
+  redirect URI + consent screen; no OAuth secret in the browser), link/unlink
+  account UI — one provider, one credential, no new architecture
 
-## 13. Risks & decisions
+## 14. Risks & decisions
 
 | # | Risk / decision | Call |
 |---|---|---|
 | R1 | TS 7.1.2 exists but typescript-eslint 8.77.0 only supports TS <6.1.0 → lint breaks | Pin **TypeScript 6.0.3**. Re-evaluate on TS 6.1+ having official typescript-eslint support |
-| R2 | Single-user client-only data in localStorage | Accept for v1. Export/import in settings; document that iOS/Safari evicts nothing but Back-button bugs must be tested; real persistence arrives in M8 (Firestore, §10) |
+| R2 | Single-user client-only data in localStorage | Accept for v1. Export/import in settings; document that iOS/Safari evicts nothing but Back-button bugs must be tested; real persistence arrives in M8 (Firestore, §11) |
 | R3 | Swipe deck on touch | framer-motion drag + spring-back; verify on real iOS/Android in M4 (or at least the browser drag + keyboard paths) |
 | R4 | Fictional seed data | All titles/authors are original — no real book metadata copied (covers are generated SVG) |
 | R5 | App name & scope sign-off | "Bookbound" is a working name — confirm before M1 |
 | R6 | Camera + metadata lookup are browser-dependent | Scope to rear-camera ISBN scan on desktop/Android/iOS Chrome/Safari/Firefox via @zxing/browser; metadata lookup is best-effort (offline ⇒ ISBN-only form); failure never blocks cataloging |
-| R7 | Auth + persistence add a managed-backend dependency + account data migration — the biggest architecture change | Deferred to post-MVP on purpose; spec only fixes the shape (Firestore + Firebase Auth, §10), no code yet. If it triggers before M7, stop and re-scope |
+| R7 | Auth + persistence add a managed-backend dependency + account data migration — the biggest architecture change | Deferred to post-MVP on purpose; spec only fixes the shape (Firestore + Firebase Auth, §11), no code yet. If it triggers before M7, stop and re-scope |
 
-## 14. Open questions for Dan
+## 15. Open questions for Dan
 
 1. **Name & scope** — approve "Bookbound" and the 3-pillar mashup, or adjust?
 2. **Pillar priority** — is Library → Physical → Discovery the right build order?
@@ -435,5 +523,5 @@ The cheapest honest way to make data real, with zero k8s-side data plane:
 4. **Export/import JSON** in the MVP — yes/no? (My call: yes, cheap, backs up the app.)
 5. **Container** — are we committed to `nginx-unprivileged` + port 8080 (the
    spec's contract for the later k8s manifests)?
-6. **Persistence** — Firebase (recommended, §10) vs. DynamoDB + Cognito vs.
+6. **Persistence** — Firebase (recommended, §11) vs. DynamoDB + Cognito vs.
    Supabase — and email/password vs. email-link sign-in?

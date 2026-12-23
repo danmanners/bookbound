@@ -1,0 +1,45 @@
+#!/bin/sh
+# Pre-commit gate: fail fast if secrets or forbidden config files are staged.
+# First layer of the 2-minute revocation enforcement — see SECURITY.md.
+#
+# Enable once per checkout:
+#   git config core.hooksPath scripts/hooks
+
+staged=$(git diff --cached --name-only --diff-filter=ACM)
+if [ -z "$staged" ]; then
+  exit 0
+fi
+
+# 1. Forbidden file patterns — env files, private keys, service-account JSON.
+#    (.env.example is allowed: it documents public-by-design config.)
+bad_files=$(printf '%s\n' "$staged" | grep -E '(^|/)\.env(\.|$)|\.pem$|\.key$|\.p12$|\.pfx$|credentials\.json$|service[- ]?account' | grep -v '\.env\.example$' || true)
+if [ -n "$bad_files" ]; then
+  echo "✖ Blocked: forbidden secret/config file staged:"
+  echo "$bad_files" | sed 's/^/  /'
+  echo "  → Remove it and commit the secret nowhere. Local config belongs in"
+  echo "    ignored files."
+  exit 1
+fi
+
+# 2. Secret content scan (high-signal patterns). The gitleaks scan in CI is
+#    the authoritative gate; this is the <1s fail-fast.
+patterns='PRIVATE\ KEY|BEGIN (RSA|OPENSSH|PGP|EC|ENCRYPTED)|AKIA[0-9A-Z]{16}|gAA[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{20,}|ya29\.[A-Za-z0-9_-]{30,}|AIza[A-Za-z0-9_-]{35}|xoxb-[A-Za-z0-9-]{20,}'
+
+while IFS= read -r file; do
+  # Skip the hooks themselves (this file contains the patterns by design) —
+  # everything else is scanned as-is.
+  case "$file" in
+    scripts/hooks/*) continue ;;
+  esac
+  # Skip binaries (image/font types) — gitleaks still scans those in CI.
+  case "$file" in
+    *.png|*.jpg|*.jpeg|*.gif|*.webp|*.ico|*.woff|*.woff2|*.ttf|*.otf|*.pdf|*.zip) continue ;;
+  esac
+  if git show ":$file" 2>/dev/null | grep -iE "$patterns" -q; then
+    echo "✖ Blocked: possible secret material in staged file: $file"
+    echo "  → Remove it. CI runs gitleaks authoritatively; never override a block."
+    exit 1
+  fi
+done <<< "$staged"
+
+exit 0
