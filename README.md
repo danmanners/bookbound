@@ -47,7 +47,30 @@ docs/         spec, terrakube setup
 
 ## Container (M6)
 
-Production builds are static SPA served by `nginxinc/nginx-unprivileged` on port **8080** (non-root, `/healthz`, SPA fallback) — see spec §6. Kubernetes manifests are post-MVP.
+Production builds are static SPA served by `nginxinc/nginx-unprivileged:1.31.7-alpine3.24` on port **8080** (non-root uid 101, `/healthz`, SPA fallback, no direct write paths) — see spec §6. Kubernetes manifests are post-MVP.
+
+```bash
+podman build --format docker -t bookbound:0.2.0 .   # build image (docker format keeps HEALTHCHECK)
+podman run -d --name bookbound-web -p 0.0.0.0:8080:8080 bookbound:0.2.0
+# → http://<your-lan-ip>:8080/  (reachable from your phone on the same wifi)
+```
+
+`scripts/smoke.sh` does the same build + a smoked 8-route check + /healthz, in one command.
+
+**Contract:** non-root, port **8080**, `/healthz` → `200 ok`, SPA fallback to `index.html` for unmatched routes, `Content-Security-Policy` / `X-Frame-Options` / `no-referrer` / `camera=(self)` headers, immutable caching on fingerprinted `/assets/*`, no-cache on the shell. Barcode scanning needs a secure context — HTTPS via the k8s ingress in production (localhost in dev is exempt).
+
+## Status
+
+| Milestone | Status |
+|---|---|
+| M1 — scaffold | ✅ |
+| M2 — Pillar A (library + barcode) | ✅ |
+| M3 — Pillar C (shelves + loans) | ✅ |
+| M4 — Pillar B (discovery + spice) | ✅ |
+| M5 — Stats | ✅ |
+| M6 — PWA + container + smoke | ✅ |
+| M7 — QA + final pass | ✅ |
+| M8 — Firebase sync (post-MVP) | ⏳ deferred (spec §11) |
 
 ## Security
 
