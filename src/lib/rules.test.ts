@@ -108,6 +108,25 @@ describe('sharing invitation lifecycle', () => {
     await assertFails(getDoc(doc(thirdCtx().firestore(), 'shares', 's-1')));
   });
 
+  it('matches a stored lowercased targetEmail against a mixed-case token email', async () => {
+    // Email/password sign-in preserves the typed casing in the token, while
+    // the client stores targetEmail lowercased — acceptance must not depend
+    // on the casing of the email the target typed at some point.
+    const ownerDb = ownerCtx().firestore();
+    const mixed = testEnv.authenticatedContext(TARGET.uid, { email: 'Target@Example.Com' });
+    await assertSucceeds(setDoc(doc(ownerDb, 'shares', 's-mixed'), {
+      ...pendingShare().data,
+      targetEmail: TARGET.email
+    }));
+    const q = query(collection(mixed.firestore(), 'shares'), where('targetEmail', '==', TARGET.email));
+    await assertSucceeds(getDocs(q));
+    await assertSucceeds(updateDoc(doc(mixed.firestore(), 'shares', 's-mixed'), {
+      status: 'accepted',
+      targetUserId: TARGET.uid,
+      acceptedAt: '2026-01-01T00:01:00.000Z'
+    }));
+  });
+
   it('lets the target query shares addressed to their email', async () => {
     const ownerDb = ownerCtx().firestore();
     await assertSucceeds(setDoc(doc(ownerDb, 'shares', 's-1'), pendingShare().data));

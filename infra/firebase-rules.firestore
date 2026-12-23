@@ -169,13 +169,13 @@ service cloud.firestore {
       allow read: if resource == null
         ? (isSignedIn() && shareId.split('__')[0] == request.auth.uid)
         : (resource.data.ownerId == request.auth.uid
-          || resource.data.targetEmail == request.auth.token.email);
+          || resource.data.targetEmail == request.auth.token.email.lower());
       // Only the owner invites, in `pending` form.
       allow create: if isSignedIn() && request.resource.data.ownerId == request.auth.uid && isValidShareData();
       // Only the target flips pending → accepted (and the accepted fields
       // are pinned: the share's identity fields never change on accept).
       allow update: if isSignedIn()
-        && resource.data.targetEmail == request.auth.token.email
+        && resource.data.targetEmail == request.auth.token.email.lower()
         && resource.data.status == 'pending'
         && request.resource.data.status == 'accepted'
         && request.resource.data.targetUserId == request.auth.uid
@@ -185,7 +185,7 @@ service cloud.firestore {
       // target (declined).
       allow delete: if isSignedIn()
         && (resource.data.ownerId == request.auth.uid
-          || (resource.data.targetEmail == request.auth.token.email && resource.data.status == 'pending'));
+          || (resource.data.targetEmail == request.auth.token.email.lower() && resource.data.status == 'pending'));
     }
 
     // --- Memberships (target-side access tokens) ────────────────────────────
@@ -200,7 +200,7 @@ service cloud.firestore {
         && request.resource.data.ownerId == ownerId
         && exists(/databases/$(database)/documents/shares/$(request.resource.data.shareId))
         && get(/databases/$(database)/documents/shares/$(request.resource.data.shareId)).data.ownerId == ownerId
-        && get(/databases/$(database)/documents/shares/$(request.resource.data.shareId)).data.targetEmail == request.auth.token.email
+        && get(/databases/$(database)/documents/shares/$(request.resource.data.shareId)).data.targetEmail == request.auth.token.email.lower()
         && get(/databases/$(database)/documents/shares/$(request.resource.data.shareId)).data.targetUserId == request.auth.uid
         && get(/databases/$(database)/documents/shares/$(request.resource.data.shareId)).data.status == 'accepted'
         && get(/databases/$(database)/documents/shares/$(request.resource.data.shareId)).data.role == request.resource.data.role;

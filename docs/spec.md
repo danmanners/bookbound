@@ -532,6 +532,10 @@ separate app or backend.
   denied by default; the rules allow the read only when the share id's
   owner segment equals `request.auth.uid` — another owner's id space
   stays sealed.
+- **Case-insensitive email matching** — the client stores `targetEmail`
+  lowercased, but email/password sign-in keeps the typed casing in the
+  auth token. The rules compare with `.lower()` on both sides, so a
+  mixed-case email still accepts invitations.
 
 ## 12. Performance budget
 
