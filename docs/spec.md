@@ -491,6 +491,36 @@ in Terrakube's own credential store, never in the repo.
   network, no Postgres. Everything in §8 stays true; the JS SDK stays out of
   the v1 bundle
 
+## 11bis. Library sharing (cohabitation)
+
+Sharing invites another person to read or manage a library — designed for
+co-living partners. Built with the sharing rules (emulator-verified) — not a
+separate app or backend.
+
+- **Data model** — an invitation lives at top-level `shares/{shareId}`
+  (ownerId + ownerEmail + targetEmail + role `librarian|patron` + status
+  `pending|accepted` + createdAt). The owner creates it; the target — by
+  email — accepts it in-app; the owner revokes by deleting; the target
+  declines by deleting a pending share. No email is sent: invitation +
+  acceptance are entirely in-app.
+- **Membership** — acceptance creates a doc at
+  `users/{targetUid}/memberships/{ownerId}` with `{ ownerId, role, shareId,
+  acceptedAt }`. It is the only access grant and is created only after a live
+  accepted share is verified in the rules (email match, accept state, role
+  match, same owner).
+- **Roles** — Patron = read-only access to the owner's books/copies/loans/
+  locations. Librarian = read + write (checkout/return). Access is cut at the
+  next read when the owner revokes — the rules check the live share, not just
+  the membership doc.
+- **UI** — Settings → "Share your library" (invite by email, manage pending
+  invites, revoke with access). Home → pending-invitation banner + "Shared
+  with me" cards → `/shared/:ownerId` (books + shelves, checkout/return for
+  librarians).
+- **Rules under test** — `bun run test:rules` (emulator): invitation
+  lifecycle, membership verification (no membership without a proven
+  invitation), cross-user read access, revoke cutting access, role
+  separation (librarian writes vs patron read-only).
+
 ## 12. Performance budget
 
 - Initial JS (gz) ≤ 250 KB — lazy screens + fonts-on-interaction discipline
