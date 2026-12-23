@@ -7,6 +7,12 @@
 # pinning GitHub Actions supports); the Docker base images are pinned to
 # SHA256 digests in the Dockerfile (where SHA256 is the right primitive).
 #
+# The image is built for the homelab's native arch (linux/arm64) via buildx —
+# the cluster runs on Apple-Silicon-class ARM nodes. A multi-arch build
+# (amd64 + arm64) is not possible with the load→scan→gate→push flow used
+# here (load only works for single-platform builds); multi-arch would need a
+# push-first restructure and is intentionally not done for a homelab artifact.
+#
 # Publishing note: the image is pushed only after the gate passes, so a
 # CRITICAL/HIGH finding blocks the publish. Auth is PACKAGES_TOKEN — a repo
 # secret (fine-grained PAT, write:packages). GITHUB_TOKEN does not reach
@@ -53,11 +59,18 @@ jobs:
           username: danmanners
           password: ${{ secrets.PACKAGES_TOKEN }}
 
+      - name: Set up QEMU (linux/arm64 binaries on amd64 runner)
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
       - name: Build image
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          platforms: linux/arm64
           push: false
           load: true
           tags: ${{ env.IMAGE }}:${{ github.sha }}
