@@ -51,7 +51,6 @@ export default function Library() {
   return (
     <div className="flex flex-col gap-4">
       <header className="px-1 pt-1">
-        <p className="text-xs font-semibold tracking-[0.18em] text-caramel uppercase">Pillar A</p>
         <h1 className="mt-1 flex items-baseline gap-2 font-display text-3xl font-semibold text-ink">
           Library
           <span className="text-base font-medium text-ink-soft">{visible.length}</span>

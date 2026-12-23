@@ -7,6 +7,7 @@ import { isOverdue, isDueSoon } from '../lib/dates';
 import Cover from '../components/Cover';
 import EmptyState from '../components/EmptyState';
 import Sheet from '../components/Sheet';
+import AddCopySheet from '../components/AddCopySheet';
 
 interface ShelfFormState {
   id: string | null;
@@ -24,11 +25,14 @@ export default function Shelves() {
   const addLocation = useBookbound((s) => s.addLocation);
   const updateLocation = useBookbound((s) => s.updateLocation);
   const deleteLocation = useBookbound((s) => s.deleteLocation);
+  const deleteCopy = useBookbound((s) => s.deleteCopy);
   const returnCopy = useBookbound((s) => s.returnCopy);
 
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<ShelfFormState>(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
+  // Which shelf the "+ Copy" sheet is open for (null = closed).
+  const [copyShelf, setCopyShelf] = useState<{ id: string; name: string } | null>(null);
 
   const bookById = useMemo(() => new Map(books.map((b) => [b.id, b])), [books]);
 
@@ -72,6 +76,14 @@ export default function Shelves() {
     setFormOpen(false);
   };
 
+  const confirmDeleteCopy = (c: (typeof copies)[number]) => {
+    const book = bookById.get(c.bookId);
+    const label = book?.title ?? 'this copy';
+    if (window.confirm(`Remove "${label}" from this shelf?\n\nThe record (and its loan history) will be deleted. This cannot be undone.`)) {
+      deleteCopy(c.id);
+    }
+  };
+
   const confirmDelete = (l: ShelfLocation) => {
     const ownedCopies = copies.filter((c) => c.locationId === l.id);
     const message = ownedCopies.length > 0
@@ -84,7 +96,6 @@ export default function Shelves() {
     <div className="flex flex-col gap-5">
       <header className="flex items-center justify-between px-1 pt-1">
         <div>
-          <p className="text-xs font-semibold tracking-[0.18em] text-caramel uppercase">Pillar C</p>
           <h1 className="mt-1 font-display text-3xl font-semibold text-ink">Shelves</h1>
         </div>
         <button
@@ -165,6 +176,14 @@ export default function Shelves() {
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setCopyShelf({ id: loc.id, name: loc.name })}
+                    aria-label={`Add a copy to ${loc.name}`}
+                    className="flex h-9 items-center gap-1 rounded-lg bg-mocha/10 px-2 text-xs font-semibold text-mocha hover:bg-mocha/20"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Copy
+                  </button>
                   <button type="button" onClick={() => openEdit(loc)} aria-label={`Edit ${loc.name}`} className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-soft hover:bg-ink/5 hover:text-ink">
                     <Pencil className="h-4 w-4" />
                   </button>
@@ -184,7 +203,7 @@ export default function Shelves() {
                 </div>
 
                 {locCopies.length === 0 ? (
-                  <p className="mt-2 text-xs text-ink-soft">Empty shelf — add a copy from a book's detail page.</p>
+                  <p className="mt-2 text-xs text-ink-soft">Empty shelf — use “+ Copy” to add one.</p>
                 ) : (
                   <ul className="mt-2 flex flex-col divide-y divide-line">
                     {locCopies.map((c) => {
@@ -200,6 +219,14 @@ export default function Shelves() {
                           <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${statusColor}`}>
                             {COPY_STATUS_LABEL[c.status]}
                           </span>
+                          <button
+                            type="button"
+                            onClick={() => confirmDeleteCopy(c)}
+                            aria-label={`Remove ${book?.title ?? 'this copy'} from ${loc.name}`}
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-soft hover:bg-danger/10 hover:text-danger"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
                         </li>
                       );
                     })}
@@ -263,6 +290,15 @@ export default function Shelves() {
           </div>
         </form>
       </Sheet>
+
+      {copyShelf && (
+        <AddCopySheet
+          open={copyShelf !== null}
+          onClose={() => setCopyShelf(null)}
+          shelfId={copyShelf.id}
+          shelfName={copyShelf.name}
+        />
+      )}
     </div>
   );
 }

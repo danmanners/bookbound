@@ -87,7 +87,6 @@ export default function Discover() {
     <div className="flex flex-col gap-4">
       <header className="flex items-center justify-between px-1 pt-1">
         <div>
-          <p className="text-xs font-semibold tracking-[0.18em] text-caramel uppercase">Pillar B</p>
           <h1 className="mt-1 font-display text-3xl font-semibold text-ink">Discover</h1>
         </div>
         {!user && (
