@@ -20,8 +20,8 @@ COPY --from=build /app/index.ts ./
 ENV PORT=8080
 EXPOSE 8080
 
-# Health check — mirrors the app's nginx-based probe.
+# Health check via bun itself (the image ships no wget/curl).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1
+  CMD bun -e "fetch('http://127.0.0.1:8080/healthz').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))
 
 CMD ["bun", "index.ts"]
