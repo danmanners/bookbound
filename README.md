@@ -74,4 +74,9 @@ podman run -d --name bookbound-web -p 0.0.0.0:8080:8080 bookbound:0.2.0
 
 ## Security
 
-No secrets in the repo, no server-side code, non-root container, App Check + Firestore rules post-MVP. See `SECURITY.md` for the 2-minute revocation runbook.
+No secrets in the repo, no server-side code, non-root container, App Check + Firestore rules live. See `SECURITY.md` for the 2-minute revocation runbook.
+
+- **Pre-commit gate** (enabled per checkout): `git config core.hooksPath scripts/hooks` — fails commits that stage env files, private keys, or secret-pattern content.
+- **Dependency scanning**: `bun pm scan` (OSV) — installs blocked on fatal advisories; dated whitelist for known dev-only advisories in `.bun-scan.config.json`.
+- **Secrets are never baked in**: Firebase config (public-by-design) is injected at build time from env vars — see `.env.example`; `.env.local` is gitignored and blocked by the pre-commit hook.
+- **Runtime**: CSP / nosniff / DENY / no-referrer / camera=(self) headers; immutable caching on fingerprints; `/healthz`; PWA precache excludes network-dependent chunks.
