@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isValidEmail, isValidShare, isValidMembership, shareIdFor, SHARE_ROLES } from './shares';
+import { isValidEmail, isValidShare, isValidMembership, shareIdFor, sharedByLabel, SHARE_ROLES } from './shares';
 
 const pending = {
   ownerId: 'owner-1',
@@ -73,5 +73,30 @@ describe('isValidMembership', () => {
 describe('SHARE_ROLES', () => {
   it('offers librarian and patron', () => {
     expect(SHARE_ROLES).toEqual(['librarian', 'patron']);
+  });
+});
+
+describe('isValidShare with owner profile fields', () => {
+  it('accepts the pending share without a profile (optional)', () => {
+    expect(isValidShare(pending)).toBe(true);
+  });
+  it('accepts an ownerName + ownerHandle', () => {
+    expect(isValidShare({ ...pending, ownerName: 'Dan Manners', ownerHandle: 'danmanners' })).toBe(true);
+  });
+  it('rejects malformed handle and overlong name', () => {
+    expect(isValidShare({ ...pending, ownerHandle: 'not a handle!' })).toBe(false);
+    expect(isValidShare({ ...pending, ownerName: 'x'.repeat(101) })).toBe(false);
+  });
+});
+
+describe('sharedByLabel', () => {
+  it('falls back to the email when nothing is set', () => {
+    expect(sharedByLabel({ ownerEmail: 'owner@example.com' })).toBe('owner@example.com');
+  });
+  it('uses the name + handle when present', () => {
+    expect(sharedByLabel({ ownerEmail: 'owner@example.com', ownerName: 'Dan Manners', ownerHandle: 'danmanners' })).toBe('Dan Manners (@danmanners)');
+  });
+  it('uses the name without a handle when there is none', () => {
+    expect(sharedByLabel({ ownerEmail: 'owner@example.com', ownerName: 'Dan Manners' })).toBe('Dan Manners');
   });
 });

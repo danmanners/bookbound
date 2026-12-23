@@ -47,7 +47,9 @@ export function shareFromDoc(_id: string, data: unknown): Share | null {
     role: d.role as ShareRole,
     status: d.status as 'pending' | 'accepted',
     createdAt: d.createdAt as string,
-    acceptedAt: (d.acceptedAt as string | null) ?? null
+    acceptedAt: (d.acceptedAt as string | null) ?? null,
+    ownerName: (d.ownerName as string | null) ?? null,
+    ownerHandle: (d.ownerHandle as string | null) ?? null
   };
   return share;
 }
@@ -72,11 +74,18 @@ export async function inviteToLibrary(
   ownerUid: string,
   ownerEmail: string,
   targetEmail: string,
-  role: ShareRole
+  role: ShareRole,
+  ownerProfile?: { firstName?: string; lastName?: string; handle?: string }
 ): Promise<{ ok: boolean; shareId?: string; error?: string }> {
   const email = targetEmail.trim().toLowerCase();
   if (!isValidEmail(email)) return { ok: false, error: 'That email address doesn’t look right.' };
   if (email === ownerEmail.trim().toLowerCase()) return { ok: false, error: 'You can’t share your library with yourself.' };
+  // Carried on the share so the target sees who shared it — display-only,
+  // not used for access control.
+  const ownerName = ownerProfile?.firstName || ownerProfile?.lastName
+    ? `${ownerProfile?.firstName ?? ''} ${ownerProfile?.lastName ?? ''}`.trim()
+    : null;
+  const ownerHandle = ownerProfile?.handle ? ownerProfile.handle : null;
   const bundle = await getFirebaseBundle();
   const { doc, setDoc, getDoc } = await import('firebase/firestore');
   const shareId = shareIdFor(ownerUid, email);
@@ -96,7 +105,9 @@ export async function inviteToLibrary(
       role,
       status: 'pending',
       createdAt: new Date().toISOString(),
-      acceptedAt: null
+      acceptedAt: null,
+      ownerName,
+      ownerHandle
     });
     return { ok: true, shareId };
   } catch (err) {
@@ -315,4 +326,93 @@ export async function shareReturn(
 function errMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
   return String(err);
+}
+
+/** Librarian add — writes a book to the OWNER's library. */
+export async function shareAddBook(ownerId: string, book: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
+  const bundle = await getFirebaseBundle();
+  const { doc, setDoc } = await import('firebase/firestore');
+  try {
+    await setDoc(doc(bundle.firestore, 'users', ownerId, 'books', book.id as string), {
+      ...book,
+      id: book.id,
+      createdAt: book.createdAt ?? new Date().toISOString()
+    });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** Librarian edit — patches a book in the OWNER's library (id/createdAt are never changed). */
+export async function shareUpdateBook(ownerId: string, bookId: string, patch: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
+  const bundle = await getFirebaseBundle();
+  const { doc, setDoc, getDoc } = await import('firebase/firestore');
+  try {
+    const ref = doc(bundle.firestore, 'users', ownerId, 'books', bookId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return { ok: false, error: 'That book is no longer in the shared library.' };
+    const base = snap.data() as Record<string, unknown>;
+    const rest = { ...patch };
+    delete rest.id;
+    delete rest.createdAt;
+    await setDoc(ref, { ...base, ...rest });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** Librarian delete — removes the book and every copy + loan event that references it. */
+export async function shareDeleteBook(ownerId: string, bookId: string): Promise<{ ok: boolean; error?: string }> {
+  const bundle = await getFirebaseBundle();
+  const { doc, deleteDoc, collection, query, where, getDocs } = await import('firebase/firestore');
+  try {
+    const copiesRef = collection(bundle.firestore, 'users', ownerId, 'copies');
+    const snap = await getDocs(query(copiesRef, where('bookId', '==', bookId)));
+    const copyIds = snap.docs.map((d) => d.id);
+    const loanRef = collection(bundle.firestore, 'users', ownerId, 'loans');
+    for (const copyId of copyIds) {
+      const loanSnap = await getDocs(query(loanRef, where('copyId', '==', copyId)));
+      for (const d of loanSnap.docs) await deleteDoc(d.ref);
+    }
+    for (const d of snap.docs) await deleteDoc(d.ref);
+    await deleteDoc(doc(bundle.firestore, 'users', ownerId, 'books', bookId));
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** Librarian add — creates a physical copy for a book in the OWNER's library. */
+export async function shareAddCopy(ownerId: string, copy: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
+  const bundle = await getFirebaseBundle();
+  const { doc, setDoc } = await import('firebase/firestore');
+  try {
+    await setDoc(doc(bundle.firestore, 'users', ownerId, 'copies', copy.id as string), {
+      ...copy,
+      id: copy.id,
+      createdAt: copy.createdAt ?? new Date().toISOString()
+    });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** Target leaves an accepted (or pending) share — deletes the share itself,
+ * then the membership token. Revocation cuts access at the next read. */
+export async function leaveShare(share: Share, targetUid: string): Promise<{ ok: boolean; error?: string }> {
+  const bundle = await getFirebaseBundle();
+  const { doc, deleteDoc } = await import('firebase/firestore');
+  const shareId = shareIdFor(share.ownerId, share.targetEmail);
+  try {
+    await deleteDoc(doc(bundle.firestore, 'shares', shareId));
+    await deleteDoc(doc(bundle.firestore, 'users', targetUid, 'memberships', share.ownerId)).catch(() => {
+      // The membership delete is best-effort — the share is gone, access is cut.
+    });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
 }

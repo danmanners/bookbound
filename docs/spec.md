@@ -206,7 +206,10 @@ locally. Terraform config lives in the repo; state stays in Terrakube. See
 
 **PWA:** standalone display, theme colors (`#3b2718` espresso, background
 `#f3e8d7`), generated icons (SVG → PNGs incl. maskable), `generateSW`,
-`autoUpdate`, precache the shell. Offline works from first load.
+precache the shell, offline from first load. Updates: `prompt`-mode — the
+plugin registers the SW, and when a new version is waiting a small modal
+offers to reload (the prompt only shows when an existing SW is controlling
+the page — never on a first-ever load).
 
 **Testing:** unit tests for stats/streaks/loans/goals/store actions, ISBN-13
 checksum validation, and scan-result → form-prefill mapping (pure functions,
@@ -411,8 +414,11 @@ breaks.
 - **Sessions**: Firebase Auth tokens are never logged, never persisted beyond
   IndexedDB by the SDK, and are cleared on sign-out; sign-in/sign-out never
   exports data to a third party
-- **No PII** beyond email + uid; no telemetry, no analytics, no crash
-  reporting, no read-side callbacks beyond what the app calls
+- **PII** — only email + uid + optional first/last name + handle, all stored
+  in the user's own settings doc (never shared beyond the user's explicit
+  invitation — the owner name/handle is copied into the share doc at invite
+  time, display-only, never used for access control). No telemetry, no
+  analytics, no crash reporting, no read-side callbacks beyond what the app calls
 
 ### Verification gates (enforced by tooling, not discipline)
 
@@ -504,23 +510,34 @@ separate app or backend.
 
 - **Data model** — an invitation lives at top-level `shares/{shareId}`
   (ownerId + ownerEmail + targetEmail + role `librarian|patron` + status
-  `pending|accepted` + createdAt). The owner creates it; the target — by
-  email — accepts it in-app; the owner revokes by deleting; the target
-  declines by deleting a pending share. No email is sent: invitation +
-  acceptance are entirely in-app.
+  `pending|accepted` + createdAt + optional ownerName/ownerHandle copied at
+  invite time). The owner creates it; the target — by email — accepts it
+  in-app (or leaves by deleting the share, pending or accepted — access is
+  cut at the next read); the owner revokes by deleting; the target declines
+  a pending share by deleting it. No email is sent: invitation + acceptance
+  are entirely in-app.
 - **Membership** — acceptance creates a doc at
   `users/{targetUid}/memberships/{ownerId}` with `{ ownerId, role, shareId,
   acceptedAt }`. It is the only access grant and is created only after a live
   accepted share is verified in the rules (email match, accept state, role
   match, same owner).
 - **Roles** — Patron = read-only access to the owner's books/copies/loans/
-  locations. Librarian = read + write (checkout/return). Access is cut at the
-  next read when the owner revokes — the rules check the live share, not just
-  the membership doc.
+  locations. Librarian = read + write: checkout/return, and add/edit/delete
+  books (and copies in the shelves tab via the shared book form). Access is
+  cut at the next read when the owner revokes (or the target leaves) — the
+  rules check the live share, not just the membership doc.
+- **Owner identity** — the owner's first/last name + handle (set in Settings,
+  persisted with the settings doc) are copied into the share at invite time
+  (`ownerName`/`ownerHandle`, display-only, not used for access control).
+  Every shared view — the pending banner, the Library's inline shared books,
+  the shared library header — shows "Shared by <name> (@handle)".
 - **UI** — Settings → "Share your library" (invite by email, manage pending
-  invites, revoke with access). Home → pending-invitation banner + "Shared
-  with me" cards → `/shared/:ownerId` (books + shelves, checkout/return for
-  librarians).
+  invites, revoke with access). Home → pending-invitation banner only. The
+  Library shows owned + shared books inline, tagged "Shared by" and routed
+  to `/shared/:ownerId` — the shared screen is where librarians add/edit/
+  delete books and checkout/return; the shelf picker on the shared add-book
+  form places a copy on an existing shelf. The shared library screen has a
+  Leave button for the target (any status).
 - **Rules under test** — `bun run test:rules` (emulator): invitation
   lifecycle, membership verification (no membership without a proven
   invitation), cross-user read access, revoke cutting access, role

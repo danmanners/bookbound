@@ -22,6 +22,10 @@ export interface Share {
   status: ShareStatus;
   createdAt: string;
   acceptedAt: string | null;
+  /** Owner's display name at invite time (optional — not required for sharing). */
+  ownerName?: string | null;
+  /** Owner's @handle at invite time (optional). */
+  ownerHandle?: string | null;
 }
 
 /** A membership grant — lives in the TARGET user's own collection. */
@@ -64,6 +68,8 @@ export function isValidShare(d: unknown): d is Share {
     typeof s.createdAt === 'string' && s.createdAt.length <= 40 &&
     (s.targetUserId === null || (typeof s.targetUserId === 'string' && s.targetUserId.length <= 64)) &&
     (s.acceptedAt === null || typeof s.acceptedAt === 'string') &&
+    (s.ownerName === undefined || s.ownerName === null || (typeof s.ownerName === 'string' && s.ownerName.length <= 100)) &&
+    (s.ownerHandle === undefined || s.ownerHandle === null || (typeof s.ownerHandle === 'string' && s.ownerHandle.length <= 60 && /^[a-z0-9_-]*$/.test(s.ownerHandle))) &&
     // pending ⇒ acceptedAt null; accepted ⇒ targetUserId set
     (s.status === 'pending'
       ? s.targetUserId === null && s.acceptedAt === null
@@ -80,6 +86,13 @@ export function isValidMembership(d: unknown): d is Membership {
     typeof m.shareId === 'string' && m.shareId.length > 0 && m.shareId.length <= 64 &&
     typeof m.acceptedAt === 'string' && m.acceptedAt.length <= 40
   );
+}
+
+/** Display label for who shared the library — name + handle, or the email. */
+export function sharedByLabel(share: Pick<Share, 'ownerName' | 'ownerHandle' | 'ownerEmail'>): string {
+  const base = share.ownerName?.trim() ? share.ownerName.trim() : share.ownerEmail;
+  const handle = share.ownerHandle?.trim() ? `@${share.ownerHandle.trim()}` : null;
+  return handle ? `${base} (${handle})` : base;
 }
 
 /** Deterministic share id — the same owner + target email always invites the same doc. */

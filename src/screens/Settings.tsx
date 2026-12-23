@@ -1,13 +1,12 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, Upload, RefreshCw, BookOpen, Settings as SettingsIcon, Info, User, LogOut, LogIn, UserPlus, Trash2, Loader2, Share2 } from 'lucide-react';
+import { Download, Upload, RefreshCw, BookOpen, Settings as SettingsIcon, Info, User, LogOut, LogIn, UserPlus, Trash2, Loader2, Share2, AtSign } from 'lucide-react';
 import { useBookbound } from '../store/store';
 import { useAuth } from '../lib/authContext';
 import { useSyncStatus } from '../lib/syncState';
 import Sheet from '../components/Sheet';
 import { deleteAccount } from '../lib/deleteAccount';
 import ShareSheet from '../components/ShareSheet';
-import SharedSection from '../components/SharedSection';
 
 export default function Settings() {
   const exportJSON = useBookbound((s) => s.exportJSON);
@@ -18,6 +17,7 @@ export default function Settings() {
   const locations = useBookbound((s) => s.locations);
   const copies = useBookbound((s) => s.copies);
   const settings = useBookbound((s) => s.settings);
+  const setProfile = useBookbound((s) => s.setProfile);
   const setGoalBooks = useBookbound((s) => s.setGoalBooksPerMonth);
   const setGoalPages = useBookbound((s) => s.setGoalPagesPerMonth);
 
@@ -26,6 +26,9 @@ export default function Settings() {
   const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [goalBooksInput, setGoalBooksInput] = useState(String(settings.goalBooksPerMonth));
   const [goalPagesInput, setGoalPagesInput] = useState(String(settings.goalPagesPerMonth));
+  const [firstNameInput, setFirstNameInput] = useState(settings.profile?.firstName ?? '');
+  const [lastNameInput, setLastNameInput] = useState(settings.profile?.lastName ?? '');
+  const [handleInput, setHandleInput] = useState(settings.profile?.handle ?? '');
 
   const show = (kind: 'ok' | 'err', text: string) => {
     setMessage({ kind, text });
@@ -68,6 +71,11 @@ export default function Settings() {
     if (!window.confirm('Clear your library? This deletes your books, copies, loans, and shelves — locally and in your cloud account. Export first (above) if you want a backup.')) return;
     clearLibrary();
     show('ok', 'Library cleared.');
+  };
+
+  const saveProfile = () => {
+    setProfile({ firstName: firstNameInput, lastName: lastNameInput, handle: handleInput });
+    show('ok', 'Profile saved — this is what librarians will see as "Shared by".');
   };
 
   const saveGoals = () => {
@@ -215,7 +223,6 @@ export default function Settings() {
         </div>
         {user ? (
           <>
-            <SharedSection />
           </>
         ) : (
           <p className="mt-2 text-sm text-ink-soft">
@@ -235,6 +242,55 @@ export default function Settings() {
             {books.length} books · {totalCopies} copies ({owned} owned) · {locations.length} shelves
           </p>
         </div>
+      </section>
+
+      {/* Name & handle */}
+      <section className="rounded-2xl border border-line bg-surface p-4">
+        <h2 className="mb-1 flex items-center gap-2 font-display text-lg font-semibold text-ink">
+          <AtSign className="h-5 w-5 text-caramel" /> Name &amp; handle
+        </h2>
+        <p className="mb-3 text-xs leading-relaxed text-ink-soft">
+          Optional — shown as "Shared by" when you invite someone into your library.
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="text-xs">
+            <span className="mb-1 block font-semibold text-ink-soft">First name</span>
+            <input
+              value={firstNameInput}
+              onChange={(e) => setFirstNameInput(e.target.value)}
+              placeholder="Dan"
+              maxLength={60}
+              className="w-full rounded-xl border border-line bg-raised px-3 py-2.5 text-sm text-ink focus:border-caramel"
+            />
+          </label>
+          <label className="text-xs">
+            <span className="mb-1 block font-semibold text-ink-soft">Last name</span>
+            <input
+              value={lastNameInput}
+              onChange={(e) => setLastNameInput(e.target.value)}
+              placeholder="Manners"
+              maxLength={60}
+              className="w-full rounded-xl border border-line bg-raised px-3 py-2.5 text-sm text-ink focus:border-caramel"
+            />
+          </label>
+        </div>
+        <label className="mt-2 block text-xs">
+          <span className="mb-1 block font-semibold text-ink-soft">Handle</span>
+          <span className="flex items-center gap-1.5">
+            <span className="text-sm font-semibold text-ink-soft">@</span>
+            <input
+              value={handleInput}
+              onChange={(e) => setHandleInput(e.target.value)}
+              placeholder="danmanners"
+              maxLength={30}
+              pattern="[a-z0-9_-]+"
+              className="w-full rounded-xl border border-line bg-raised px-3 py-2.5 text-sm text-ink focus:border-caramel"
+            />
+          </span>
+        </label>
+        <button type="button" onClick={saveProfile} className="mt-3 h-11 w-full rounded-xl bg-mocha text-sm font-semibold text-cream">
+          Save profile
+        </button>
       </section>
 
       {/* Goals */}
@@ -357,6 +413,7 @@ export default function Settings() {
           onClose={() => setShareOpen(false)}
           ownerEmail={user.email ?? ''}
           ownerUid={user.uid}
+          ownerProfile={settings.profile ?? null}
         />
       ) : null}
 

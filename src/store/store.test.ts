@@ -174,3 +174,20 @@ describe('store — discovery pool', () => {
     expect(s.discoverPool.length).toBeGreaterThan(0);
   });
 });
+
+describe('store — profile', () => {
+  it('sets and normalizes a profile', () => {
+    useBookbound.getState().setProfile({ firstName: '  Dan  ', lastName: 'Manners', handle: '@Dan Manners!' });
+    const p = useBookbound.getState().settings.profile;
+    expect(p?.firstName).toBe('Dan');
+    expect(p?.lastName).toBe('Manners');
+    expect(p?.handle).toBe('danmanners');
+  });
+
+  it('clears the profile when all fields are empty', () => {
+    useBookbound.getState().setProfile({ firstName: 'Dan' });
+    expect(useBookbound.getState().settings.profile).toBeDefined();
+    useBookbound.getState().setProfile({ firstName: '', lastName: '', handle: '' });
+    expect(useBookbound.getState().settings.profile).toBeUndefined();
+  });
+});

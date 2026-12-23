@@ -19,7 +19,15 @@ export default function AddBookFAB() {
       >
         <Plus className="h-7 w-7" strokeWidth={2.4} />
       </button>
-      <BookFormSheet open={sheetOpen} onClose={closeSheet} book={editing} />
+      {/* Remount on every open — the form must start fresh from the book
+          being edited (or empty for Add); without the key the last book's
+          fields survive into the next "Add book". */}
+      <BookFormSheet
+        key={sheetOpen ? (editing ? `edit-${editing.id}` : 'new') : 'closed'}
+        open={sheetOpen}
+        onClose={closeSheet}
+        book={editing}
+      />
     </>
   );
 }

@@ -8,7 +8,7 @@
  */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { Envelope, Book, Copy, ShelfLocation, Settings, BookStatus, CopyStatus } from '../lib/model';
+import type { Envelope, Book, Copy, ShelfLocation, Settings, BookStatus, CopyStatus, Profile } from '../lib/model';
 import { migrate, newId, envelopeOf } from '../lib/model';
 import { buildSeed } from '../lib/seed';
 import type { Share, Membership } from '../lib/shares';
@@ -72,6 +72,7 @@ export interface BookboundActions {
   // settings
   setGoalBooksPerMonth: (n: number) => void;
   setGoalPagesPerMonth: (n: number) => void;
+  setProfile: (patch: Partial<Profile>) => void;
 
   // maintenance
   exportJSON: () => string;
@@ -279,6 +280,15 @@ export const useBookbound = create<StoreState>()(
       /* settings */
       setGoalBooksPerMonth: (n) => set((s) => ({ settings: { ...s.settings, goalBooksPerMonth: Math.max(0, n) } })),
       setGoalPagesPerMonth: (n) => set((s) => ({ settings: { ...s.settings, goalPagesPerMonth: Math.max(0, n) } })),
+      setProfile: (patch) =>
+        set((s) => {
+          const firstName = (patch.firstName ?? s.settings.profile?.firstName ?? '').trim().slice(0, 60);
+          const lastName = (patch.lastName ?? s.settings.profile?.lastName ?? '').trim().slice(0, 60);
+          const rawHandle = (patch.handle ?? s.settings.profile?.handle ?? '').trim().toLowerCase().replace(/^@/, '');
+          const handle = (rawHandle || '').replace(/[^a-z0-9_-]/g, '').slice(0, 30);
+          const clear = !firstName && !lastName && !handle;
+          return { settings: { ...s.settings, profile: clear ? undefined : { firstName, lastName: lastName || undefined, handle: handle || undefined } } };
+        }),
 
       /* maintenance */
       exportJSON: () => {
@@ -310,7 +320,12 @@ export const useBookbound = create<StoreState>()(
           return { ok: false, error: 'Could not parse JSON.' };
         }
       },
-      resetToDemo: () => set(() => ({ isDemoSeed: true, ...freshEnvelope() })),
+      resetToDemo: () =>
+        set((state) => {
+          const envelope = freshEnvelope();
+          // Keep the user's identity (goals are content, the profile is not).
+          return { isDemoSeed: true, ...envelope, settings: { ...envelope.settings, profile: state.settings.profile } };
+        }),
       flushLocalDemoData: () =>
         set((s) => ({
           isDemoSeed: false,

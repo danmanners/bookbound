@@ -1,7 +1,9 @@
 import { useCallback, useMemo, useState } from 'react';
+import { newId } from '../lib/model';
 import { Flame, ScanLine, Loader2, AlertTriangle, Trash2, Search } from 'lucide-react';
 import { useBookbound } from '../store/store';
-import type { Book, BookStatus, SpiceLevel, Trope } from '../lib/model';
+import type { Book, BookStatus, CopyCondition, ShelfLocation, SpiceLevel, Trope } from '../lib/model';
+import { shareAddBook, shareUpdateBook, shareAddCopy, shareDeleteBook } from '../lib/shared';
 import { TROPES, SPICE_LEVELS, BOOK_STATUSES, BOOK_STATUS_LABEL, CONTENT_WARNINGS } from '../lib/model';
 import { isValidISBN13, isISBN10 } from '../lib/isbn';
 import { lookupISBN } from '../lib/lookup';
@@ -67,17 +69,33 @@ function toFormState(book: Book | null): FormState {
   };
 }
 
+function activeLocationsFor(remote: ShelfLocation[] | undefined, local: ShelfLocation[]): ShelfLocation[] {
+  const source = remote ?? local;
+  return source.filter((l) => l.id);
+}
+
 interface BookFormSheetProps {
   open: boolean;
   onClose: () => void;
   book: Book | null; // null = new book
+  /** When set — writes to this owner's library (shared) instead of the local store. */
+  remoteOwnerId?: string;
+  /** Locations in the remote library — for the "add to shelf" picker. */
+  remoteLocations?: ShelfLocation[];
 }
 
-export default function BookFormSheet({ open, onClose, book }: BookFormSheetProps) {
+export default function BookFormSheet({ open, onClose, book, remoteOwnerId, remoteLocations }: BookFormSheetProps) {
   const addBook = useBookbound((s) => s.addBook);
   const updateBook = useBookbound((s) => s.updateBook);
   const deleteBook = useBookbound((s) => s.deleteBook);
+  const addCopy = useBookbound((s) => s.addCopy);
+  const locations = useBookbound((s) => s.locations);
   const [form, setForm] = useState<FormState>(() => toFormState(book));
+  const [shelfId, setShelfId] = useState<string>('');
+  const [copyCondition, setCopyCondition] = useState<CopyCondition>('good');
+  const [submitting, setSubmitting] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const activeLocations = useMemo(() => activeLocationsFor(remoteLocations, locations), [remoteLocations, locations]);
   const [scanning, setScanning] = useState(false);
   const [isbnError, setIsbnError] = useState<string | null>(null);
   const [lookupNote, setLookupNote] = useState<string | null>(null);
@@ -170,8 +188,10 @@ export default function BookFormSheet({ open, onClose, book }: BookFormSheetProp
   const canSave = form.title.trim().length > 0 && (!form.isbn || isValidISBN13(form.isbn) || isISBN10(form.isbn));
   const fullCover = useMemo(() => coverFor(form.title || 'Book'), [form.title]);
 
-  const submit = () => {
-    if (!canSave) return;
+  const submit = async () => {
+    if (!canSave || submitting) return;
+    setSubmitting(true);
+    setSaveError(null);
     const year = Number(form.year);
     const pages = Number(form.pages);
     const common = {
@@ -192,15 +212,68 @@ export default function BookFormSheet({ open, onClose, book }: BookFormSheetProp
       cover: book?.cover ?? fullCover,
       coverImage: form.coverImage
     };
-    if (book) {
-      updateBook(book.id, common);
-    } else {
-      addBook({
-        ...common,
-        startedAt: form.status === 'reading' ? new Date().toISOString() : null,
-        finishedAt: null,
-        timesRead: 0
-      });
+
+    // Distant library — writes go through the shared adapter.
+    if (remoteOwnerId) {
+      const bookId = book?.id ?? newId('bk');
+      try {
+        if (book) {
+          const r = await shareUpdateBook(remoteOwnerId, book.id, common);
+          if (!r.ok) { setSaveError(r.error ?? 'Could not save the book.'); return; }
+        } else {
+          const r = await shareAddBook(remoteOwnerId, {
+            ...common,
+            id: bookId,
+            createdAt: new Date().toISOString(),
+            startedAt: form.status === 'reading' ? new Date().toISOString() : null,
+            finishedAt: null,
+            timesRead: 0
+          });
+          if (!r.ok) { setSaveError(r.error ?? 'Could not add the book.'); return; }
+          if (shelfId) {
+            const rCopy = await shareAddCopy(remoteOwnerId, {
+              id: newId('cp'),
+              bookId,
+              locationId: shelfId,
+              condition: copyCondition,
+              status: 'owned',
+              borrower: null,
+              dueDate: null,
+              createdAt: new Date().toISOString()
+            });
+            if (!rCopy.ok) { setSaveError(rCopy.error ?? 'Book added, but the copy could not be placed on the shelf.'); return; }
+          }
+        }
+      } finally {
+        setSubmitting(false);
+      }
+      onClose();
+      return;
+    }
+
+    try {
+      if (book) {
+        updateBook(book.id, common);
+      } else {
+        const newId = addBook({
+          ...common,
+          startedAt: form.status === 'reading' ? new Date().toISOString() : null,
+          finishedAt: null,
+          timesRead: 0
+        });
+        if (shelfId) {
+          addCopy({
+            bookId: newId,
+            locationId: shelfId,
+            condition: copyCondition,
+            status: 'owned',
+            borrower: null,
+            dueDate: null
+          });
+        }
+      }
+    } finally {
+      setSubmitting(false);
     }
     onClose();
   };
@@ -505,18 +578,71 @@ export default function BookFormSheet({ open, onClose, book }: BookFormSheetProp
           />
         </label>
 
+        {/* shelf (new books) */}
+        {!book && activeLocations.length > 0 && (
+          <div className="rounded-2xl border border-line bg-surface p-3">
+            <p className="mb-2 text-xs font-semibold text-ink-soft">Add a copy to a shelf (optional)</p>
+            <label className="text-xs">
+              <span className="mb-1 block font-semibold text-ink-soft">Shelf</span>
+              <select
+                value={shelfId}
+                onChange={(e) => setShelfId(e.target.value)}
+                className="w-full rounded-xl border border-line bg-raised px-3 py-2.5 text-sm text-ink focus:border-caramel"
+              >
+                <option value="">Not on a shelf</option>
+                {activeLocations.map((l) => (
+                  <option key={l.id} value={l.id}>{l.name}</option>
+                ))}
+              </select>
+            </label>
+            {shelfId && (
+              <label className="mt-2 block text-xs">
+                <span className="mb-1 block font-semibold text-ink-soft">Condition</span>
+                <select
+                  value={copyCondition}
+                  onChange={(e) => setCopyCondition(e.target.value as CopyCondition)}
+                  className="w-full rounded-xl border border-line bg-raised px-3 py-2.5 text-sm text-ink focus:border-caramel"
+                >
+                  <option value="mint">Mint</option>
+                  <option value="good">Good</option>
+                  <option value="fair">Fair</option>
+                  <option value="poor">Poor</option>
+                </select>
+              </label>
+            )}
+          </div>
+        )}
+
+        {/* save error */}
+        {saveError && (
+          <div role="alert" className="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
+            {saveError}
+          </div>
+        )}
+
         {/* actions */}
         <div className="sticky bottom-0 -mx-4 flex items-center gap-2 border-t border-line bg-surface/95 px-4 pt-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur">
           {book ? (
             <button
               type="button"
-              onClick={() => {
-                if (window.confirm('Delete this book? It also removes its physical copies.')) {
-                  deleteBook(book.id);
+              disabled={submitting}
+              onClick={async () => {
+                if (!window.confirm(remoteOwnerId ? 'Delete this book from the shared library? Its physical copies go with it.' : 'Delete this book? It also removes its physical copies.')) return;
+                setSubmitting(true);
+                setSaveError(null);
+                try {
+                  if (remoteOwnerId) {
+                    const r = await shareDeleteBook(remoteOwnerId, book.id);
+                    if (!r.ok) { setSaveError(r.error ?? 'Could not delete the book.'); return; }
+                  } else {
+                    deleteBook(book.id);
+                  }
                   onClose();
+                } finally {
+                  setSubmitting(false);
                 }
               }}
-              className="flex h-11 items-center gap-2 rounded-xl border border-danger/30 px-4 text-sm font-semibold text-danger transition-colors hover:bg-danger/10"
+              className="flex h-11 items-center gap-2 rounded-xl border border-danger/30 px-4 text-sm font-semibold text-danger transition-colors hover:bg-danger/10 disabled:opacity-50"
             >
               <Trash2 className="h-4 w-4" /> Delete
             </button>
@@ -530,10 +656,10 @@ export default function BookFormSheet({ open, onClose, book }: BookFormSheetProp
           </button>
           <button
             type="submit"
-            disabled={!canSave}
+            disabled={!canSave || submitting}
             className="h-11 flex-1 rounded-xl bg-mocha text-sm font-semibold tracking-wide text-cream shadow-card transition-all hover:bg-mocha-deep disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {book ? 'Save changes' : 'Add to library'}
+            {submitting ? 'Saving…' : book ? 'Save changes' : 'Add to library'}
           </button>
         </div>
       </form>

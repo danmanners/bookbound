@@ -1,31 +1,27 @@
 import { useState } from 'react';
-import { Users, UserCheck, UserX, Loader2, BookOpen } from 'lucide-react';
+import { Users, UserCheck, UserX, Loader2 } from 'lucide-react';
 import { useBookbound } from '../store/store';
+import { sharedByLabel } from '../lib/shares';
 import { acceptShare, declineShare } from '../lib/shared';
 import { useAuth } from '../lib/authContext';
-import { useNavigate } from 'react-router-dom';
 import { SHARE_ROLE_LABEL } from '../lib/shares';
 
 /**
- * Home — pending invitations + shared libraries.
- *
- * Pending invitations come first (they're actionable); the accepted shared
- * libraries below let you jump straight into co-managed collections.
+ * Home — pending invitations (actionable banner). Shared libraries are
+ * listed inline in the Library view (tagged "Shared by"), not as a separate
+ * section.
  */
 export default function SharedSection() {
   const invited = useBookbound((s) => s.invited);
-  const memberships = useBookbound((s) => s.memberships);
   const { user } = useAuth();
-  const navigate = useNavigate();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (!user) return null;
 
   const pending = invited.filter((s) => s.status === 'pending');
-  const acceptedShares = invited.filter((s) => s.status === 'accepted');
 
-  if (pending.length === 0 && memberships.length === 0) return null;
+  if (pending.length === 0) return null;
 
   const act = async (shareId: string, action: 'accept' | 'decline', share: (typeof invited)[number]) => {
     if (busyId) return;
@@ -56,7 +52,7 @@ export default function SharedSection() {
                   <Users className="h-5 w-5" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-ink">{share.ownerEmail}</p>
+                  <p className="truncate text-sm font-semibold text-ink">{sharedByLabel(share)}</p>
                   <p className="text-[11px] text-ink-soft">
                     wants to share their library — {SHARE_ROLE_LABEL[share.role]}
                   </p>
@@ -84,39 +80,6 @@ export default function SharedSection() {
         </section>
       )}
 
-      {memberships.length > 0 && (
-        <section aria-label="Shared with me">
-          <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-ink-soft">
-            <span className="inline-flex items-center gap-1.5"><Users className="h-3.5 w-3.5" /> Shared with me</span>
-          </h2>
-          <ul className="flex flex-col gap-2">
-            {memberships.map((m) => {
-              const share = acceptedShares.find((s) => s.ownerId === m.ownerId && s.status === 'accepted');
-              const ownerLabel = share?.ownerEmail ?? m.ownerId.slice(0, 8);
-              return (
-                <li key={m.ownerId}>
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/shared/${m.ownerId}`)}
-                    className="flex w-full items-center gap-3 rounded-2xl border border-line bg-surface p-3 text-left transition-transform hover:scale-[1.01]"
-                  >
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-mocha text-cream">
-                      <BookOpen className="h-5 w-5" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold text-ink">Shared library</span>
-                      <span className="block text-xs text-ink-soft">{ownerLabel}</span>
-                    </span>
-                    <span className="shrink-0 rounded-full bg-caramel/15 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-caramel">
-                      {SHARE_ROLE_LABEL[m.role]}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
     </div>
   );
 }

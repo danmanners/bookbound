@@ -50,7 +50,9 @@ service cloud.firestore {
         && d.status == 'pending'
         && d.createdAt is string && d.createdAt.size() <= 40
         && d.targetUserId == null
-        && d.acceptedAt == null;
+        && d.acceptedAt == null
+        && (!('ownerName' in d) || d.ownerName == null || (d.ownerName is string && d.ownerName.size() <= 100))
+        && (!('ownerHandle' in d) || d.ownerHandle == null || (d.ownerHandle is string && d.ownerHandle.size() <= 60 && d.ownerHandle.matches('^[a-z0-9_-]*$')));
     }
 
     function isValidMembershipData() {
@@ -122,11 +124,19 @@ service cloud.firestore {
         && d.capacity is number && d.capacity >= 0 && d.capacity <= 10000;
     }
 
+    function isValidProfile(p) {
+      return p is map
+        && p.firstName is string && p.firstName.size() <= 60
+        && (!('lastName' in p) || p.lastName == null || (p.lastName is string && p.lastName.size() <= 60))
+        && (!('handle' in p) || p.handle == null || (p.handle is string && p.handle.size() <= 30 && p.handle.matches('^[a-z0-9_-]*$')));
+    }
+
     function isValidSettingsDoc() {
       let d = request.resource.data;
       return d.keys().hasAll(['goalBooksPerMonth', 'goalPagesPerMonth'])
         && d.goalBooksPerMonth is number && d.goalBooksPerMonth >= 0 && d.goalBooksPerMonth <= 60
-        && d.goalPagesPerMonth is number && d.goalPagesPerMonth >= 0 && d.goalPagesPerMonth <= 100000;
+        && d.goalPagesPerMonth is number && d.goalPagesPerMonth >= 0 && d.goalPagesPerMonth <= 100000
+        && (!('profile' in d) || d.profile == null || isValidProfile(d.profile));
     }
 
     match /users/{userId}/books/{bookId} {
@@ -181,11 +191,11 @@ service cloud.firestore {
         && request.resource.data.targetUserId == request.auth.uid
         && request.resource.data.acceptedAt is string
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'targetUserId', 'acceptedAt']);
-      // Owner revokes (any status); a pending share can be dropped by the
-      // target (declined).
+      // Owner revokes (any status); the target can leave (any status) —
+      // leaving an accepted share ends access at the next read.
       allow delete: if isSignedIn()
         && (resource.data.ownerId == request.auth.uid
-          || (resource.data.targetEmail == request.auth.token.email.lower() && resource.data.status == 'pending'));
+          || resource.data.targetEmail == request.auth.token.email.lower());
     }
 
     // --- Memberships (target-side access tokens) ────────────────────────────

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, ChevronDown, ArrowUpDown, BookOpen } from 'lucide-react';
+import { Search, ChevronDown, ArrowUpDown, BookOpen, Users } from 'lucide-react';
 import { useBookbound } from '../store/store';
 import type { Book, BookStatus } from '../lib/model';
 import { BOOK_STATUSES, BOOK_STATUS_LABEL } from '../lib/model';
@@ -9,6 +9,8 @@ import RatingStars from '../components/RatingStars';
 import SpiceBadge from '../components/SpiceBadge';
 import EmptyState from '../components/EmptyState';
 import SwipeRow from '../components/SwipeRow';
+import { useSharedLibraryBooks, type SharedBookRow } from '../lib/useSharedBooks';
+import { SHARE_ROLE_LABEL } from '../lib/shares';
 
 type SortKey = 'recent' | 'title' | 'rating' | 'author';
 
@@ -21,19 +23,26 @@ const STATUS_DOT: Record<BookStatus, string> = {
   reread: 'bg-plum'
 };
 
+function isSharedRow(book: Book): boolean {
+  return 'ownerId' in book && 'ownerLabel' in book;
+}
+
 export default function Library() {
   const books = useBookbound((s) => s.books);
+  const sharedBooks = useSharedLibraryBooks();
 
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<BookStatus | 'all'>('all');
   const [genre, setGenre] = useState<string>('all');
   const [sort, setSort] = useState<SortKey>('recent');
 
-  const genres = useMemo(() => ['all', ...Array.from(new Set(books.map((b) => b.genre))).sort()], [books]);
+  const genres = useMemo(() => ['all', ...Array.from(new Set([...books, ...sharedBooks].map((b) => b.genre))).sort()], [books, sharedBooks]);
+
+  const rows = useMemo(() => [...books, ...sharedBooks], [books, sharedBooks]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const filtered = books.filter((b) => {
+    const filtered = rows.filter((b) => {
       if (statusFilter !== 'all' && b.status !== statusFilter) return false;
       if (genre !== 'all' && b.genre !== genre) return false;
       if (q && !(b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q) || b.genre.toLowerCase().includes(q))) return false;
@@ -46,7 +55,7 @@ export default function Library() {
       author: (a, b) => a.author.localeCompare(b.author)
     };
     return [...filtered].sort(by[sort]);
-  }, [books, query, statusFilter, genre, sort]);
+  }, [rows, query, statusFilter, genre, sort]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -54,6 +63,11 @@ export default function Library() {
         <h1 className="mt-1 flex items-baseline gap-2 font-display text-3xl font-semibold text-ink">
           Library
           <span className="text-base font-medium text-ink-soft">{visible.length}</span>
+          {sharedBooks.length > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-caramel/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-caramel">
+              <Users className="h-3 w-3" /> {sharedBooks.length} shared
+            </span>
+          )}
         </h1>
       </header>
 
@@ -131,13 +145,11 @@ export default function Library() {
         />
       ) : (
         <ul className="flex flex-col gap-2.5">
-          {visible.map((b) => (
-            <li key={b.id}>
-              <SwipeRow book={b}>
-              <Link
-                to={`/library/${b.id}`}
-                className="group flex items-center gap-3 rounded-2xl border border-line bg-surface p-2.5 transition-all hover:scale-[1.01] hover:shadow-card focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/40"
-              >
+          {visible.map((b) => {
+            const shared = isSharedRow(b);
+            const sharedRow = shared ? (b as SharedBookRow) : null;
+            const inner = (
+              <>
                 <Cover spec={b.cover} size={58} label={b.title} image={b.coverImage} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
@@ -145,18 +157,43 @@ export default function Library() {
                     <h2 className="truncate text-sm font-semibold text-ink">{b.title}</h2>
                   </div>
                   <p className="truncate text-xs text-ink-soft">{b.author} · {b.year}</p>
+                  {sharedRow && (
+                    <p className="mt-1 truncate text-[10px] font-semibold uppercase tracking-wide text-caramel">
+                      Shared by {sharedRow.ownerLabel} · {SHARE_ROLE_LABEL[sharedRow.role]}
+                    </p>
+                  )}
                   <div className="mt-1.5 flex items-center gap-2">
                     <RatingStars value={b.rating} size={12} label="Rating" />
                     {b.spice != null && <SpiceBadge level={b.spice} size={11} />}
-                    {b.status === 'reading' && (
+                    {b.status === 'reading' && !sharedRow && (
                       <span className="ml-auto text-[10px] font-semibold text-caramel">{Math.round(b.progress * 100)}%</span>
                     )}
                   </div>
                 </div>
-              </Link>
-              </SwipeRow>
-            </li>
-          ))}
+              </>
+            );
+            return (
+              <li key={sharedRow ? `${sharedRow.ownerId}:${b.id}` : b.id}>
+                {sharedRow ? (
+                  <Link
+                    to={`/shared/${sharedRow.ownerId}`}
+                    className="group flex items-center gap-3 rounded-2xl border border-caramel/40 bg-caramel/5 p-2.5 transition-all hover:scale-[1.01] hover:shadow-card focus:outline-none focus-visible:ring-2 focus-visible:ring-caramel/60"
+                  >
+                    {inner}
+                  </Link>
+                ) : (
+                  <SwipeRow book={b as Book}>
+                    <Link
+                      to={`/library/${b.id}`}
+                      className="group flex items-center gap-3 rounded-2xl border border-line bg-surface p-2.5 transition-all hover:scale-[1.01] hover:shadow-card focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/40"
+                    >
+                      {inner}
+                    </Link>
+                  </SwipeRow>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

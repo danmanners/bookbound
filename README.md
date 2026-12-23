@@ -54,7 +54,10 @@ docs/         spec, terrakube setup
 - **Physical library** — locations with capacity, conditions, checkout/return with overdue alerts.
 - **Sync** — Firestore-first, offline-first (localStorage cache), profile-per-user, App Check enforced.
 - **Accounts** — email/password auth (or Google SSO, M9). Delete your account from Settings (typed-email confirm; wipes Firestore + local state + the auth user).
-- **Sharing** — share your library with someone else in Settings ("Share your library"). You invite by email as **Librarian** (view + manage — checkout/return) or **Patron** (read-only). Nothing is shared until they accept — no email is sent; the invitation lives inside Bookbound. Revocation cuts access at the next read (the rules check the live share, not the membership doc left behind). Covered by emulator rules tests (`bun run test:rules`) — the sharing boundary, not just the happy path.
+- **Sharing** — share your library with someone else in Settings ("Share your library"). You invite by email as **Librarian** (view + manage — checkout/return, add/edit/delete books and copies) or **Patron** (read-only). Nothing is shared until they accept — no email is sent; the invitation lives inside Bookbound. Shared books appear inline in the Library tagged "Shared by <name>" — no separate section. The owner can set a name (first/last) + handle in Settings; those are copied into the share at invite time ("Shared by Dan Manners (@danmanners)"), display-only. The target leaves with a "Leave" button on the shared library. Revocation cuts access at the next read (the rules check the live share, not the membership doc left behind). Covered by emulator rules tests (`bun run test:rules`) — the sharing boundary, not just the happy path.
+- **Name & handle** — Settings → "Name & handle" (first/last + optional @handle), persisted with the settings doc and copied onto the share at invite time for display.
+- **Shelf add** — the Add-book form offers "Add a copy to a shelf" — pick an existing shelf (and a condition) when adding a book; the copy is created with the book. In the shared library, the same form places the copy in the owner's shelf.
+- **App updates** — the PWA registers in `prompt` mode; when a new version is waiting, a small modal offers to reload (never on a first-ever load).
 
 ## Internal books proxy (`bookbound-worker`)
 

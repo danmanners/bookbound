@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, BookOpen, MapPin, Loader2, Users, Check, RefreshCw, UserX } from 'lucide-react';
+import { ArrowLeft, BookOpen, MapPin, Loader2, Users, Check, RefreshCw, UserX, Plus, Pencil, LogOut } from 'lucide-react';
 import { useBookbound } from '../store/store';
 import Cover from '../components/Cover';
 import RatingStars from '../components/RatingStars';
 import EmptyState from '../components/EmptyState';
-import { listenSharedLibrary, shareCheckout, shareReturn, type SharedSnapshot } from '../lib/shared';
-import { SHARE_ROLE_LABEL } from '../lib/shares';
-import type { Copy } from '../lib/model';
+import BookFormSheet from '../components/BookFormSheet';
+import { listenSharedLibrary, shareCheckout, shareReturn, leaveShare, type SharedSnapshot } from '../lib/shared';
+import { SHARE_ROLE_LABEL, sharedByLabel } from '../lib/shares';
+import type { Book, Copy } from '../lib/model';
+import { useAuth } from '../lib/authContext';
 
 /**
  * A shared library — read-only for patrons, plus checkout/return for
@@ -29,6 +31,10 @@ export default function SharedLibrary() {
   const [query, setQuery] = useState('');
   const [busyCopyId, setBusyCopyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [editBook, setEditBook] = useState<Book | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const { user } = useAuth();
 
   // Render-time reset when navigating to a different library (no effect needed).
   const [loadedOwnerId, setLoadedOwnerId] = useState<string | null>(null);
@@ -38,6 +44,8 @@ export default function SharedLibrary() {
     setError(null);
     setActionError(null);
     setSnapshot({ books: [], copies: [], loanEvents: [], locations: [] });
+    setEditBook(null);
+    setAddOpen(false);
   }
 
   useEffect(() => {
@@ -108,6 +116,20 @@ export default function SharedLibrary() {
     if (!result.ok) setActionError(result.error ?? 'Return failed.');
   };
 
+  const doLeave = async () => {
+    if (!user || !acceptedShare || leaving) return;
+    if (!window.confirm('Leave this shared library? You will lose access until someone invites you again.')) return;
+    setLeaving(true);
+    setActionError(null);
+    const r = await leaveShare(acceptedShare, user.uid);
+    setLeaving(false);
+    if (r.ok) {
+      navigate('/');
+    } else {
+      setActionError(r.error ?? 'Could not leave the shared library.');
+    }
+  };
+
   if (!membership) {
     return (
       <div className="flex flex-col gap-4">
@@ -131,7 +153,7 @@ export default function SharedLibrary() {
     );
   }
 
-  const ownerEmail = acceptedShare?.ownerEmail ?? 'someone';
+  const ownerLabel = acceptedShare ? sharedByLabel(acceptedShare) : 'someone';
   const roleLabel = SHARE_ROLE_LABEL[membership.role];
   const isLibrarian = membership.role === 'librarian';
 
@@ -141,13 +163,23 @@ export default function SharedLibrary() {
         <Link to="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-soft hover:text-ink">
           <ArrowLeft className="h-4 w-4" /> Home
         </Link>
-        <div className="mt-2 flex items-center gap-2">
-          <h1 className="font-display text-3xl font-semibold text-ink">Shared library</h1>
-          <span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wide ${isLibrarian ? 'bg-mocha text-cream' : 'bg-caramel/15 text-caramel'}`}>
-            {roleLabel}
-          </span>
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h1 className="font-display text-3xl font-semibold text-ink">Shared library</h1>
+            <span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wide ${isLibrarian ? 'bg-mocha text-cream' : 'bg-caramel/15 text-caramel'}`}>
+              {roleLabel}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void doLeave()}
+            disabled={leaving}
+            className="flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink-soft hover:bg-ink/5 disabled:opacity-50"
+          >
+            {leaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <LogOut className="h-3.5 w-3.5" />} Leave
+          </button>
         </div>
-        <p className="mt-1 text-sm text-ink-soft">from {ownerEmail}</p>
+        <p className="mt-1 text-sm text-ink-soft">from {ownerLabel}</p>
       </header>
 
       {!isLibrarian && (
@@ -192,6 +224,15 @@ export default function SharedLibrary() {
 
       {tab === 'books' && (
         <div className="flex flex-col gap-3">
+          {isLibrarian && (
+            <button
+              type="button"
+              onClick={() => setAddOpen(true)}
+              className="flex h-11 items-center justify-center gap-2 rounded-2xl bg-mocha text-sm font-semibold text-cream"
+            >
+              <Plus className="h-4 w-4" /> Add book
+            </button>
+          )}
           <input
             type="search"
             value={query}
@@ -207,19 +248,44 @@ export default function SharedLibrary() {
             />
           )}
           <ul className="flex flex-col gap-2">
-            {visibleBooks.map((b) => (
-              <li key={b.id} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3">
-                <Cover spec={b.cover} size={56} label={b.title} image={b.coverImage} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-display text-base font-semibold text-ink">{b.title}</p>
-                  <p className="truncate text-xs text-ink-soft">{b.author}</p>
-                  <div className="mt-1 flex items-center gap-2">
-                    <span className="rounded-full bg-ink/5 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-soft">{b.status}</span>
-                    {b.rating != null && <RatingStars value={b.rating} size={11} />}
+            {visibleBooks.map((b) => {
+              const row = (
+                <>
+                  <Cover spec={b.cover} size={56} label={b.title} image={b.coverImage} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-display text-base font-semibold text-ink">{b.title}</p>
+                    <p className="truncate text-xs text-ink-soft">{b.author}</p>
+                    <div className="mt-1 flex items-center gap-2">
+                      <span className="rounded-full bg-ink/5 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-soft">{b.status}</span>
+                      {b.rating != null && <RatingStars value={b.rating} size={11} />}
+                    </div>
                   </div>
-                </div>
-              </li>
-            ))}
+                  {isLibrarian && (
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-line text-ink-soft" aria-hidden="true">
+                      <Pencil className="h-3.5 w-3.5" />
+                    </span>
+                  )}
+                </>
+              );
+              return (
+                <li key={b.id}>
+                  {isLibrarian ? (
+                    <button
+                      type="button"
+                      onClick={() => setEditBook(b)}
+                      aria-label={`Edit ${b.title}`}
+                      className="group flex w-full items-center gap-3 rounded-2xl border border-line bg-surface p-3 text-left transition-transform hover:scale-[1.01]"
+                    >
+                      {row}
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3">
+                      {row}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
@@ -275,6 +341,16 @@ export default function SharedLibrary() {
             );
           })}
         </div>
+      )}
+      {isLibrarian && (
+        <BookFormSheet
+          key={editBook ? `edit-${editBook.id}` : addOpen ? 'new' : 'closed'}
+          open={addOpen || Boolean(editBook)}
+          onClose={() => { setAddOpen(false); setEditBook(null); }}
+          book={editBook}
+          remoteOwnerId={ownerId}
+          remoteLocations={snapshot.locations}
+        />
       )}
     </div>
   );

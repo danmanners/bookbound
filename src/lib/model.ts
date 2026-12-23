@@ -115,9 +115,19 @@ export interface ShelfLocation {
   capacity: number;
 }
 
+export interface Profile {
+  /** Given name — required for a share display name. */
+  firstName: string;
+  /** Optional family name — display only. */
+  lastName?: string;
+  /** Optional @handle for display — ~immutable tag, not a username. */
+  handle?: string;
+}
+
 export interface Settings {
   goalBooksPerMonth: number;
   goalPagesPerMonth: number;
+  profile?: Profile;
 }
 
 export interface DiscoverCard {

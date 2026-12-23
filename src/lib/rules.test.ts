@@ -178,9 +178,14 @@ describe('sharing invitation lifecycle', () => {
     await assertSucceeds(deleteDoc(doc(ownerDb, 'shares', shareId)));
   });
 
-  it('does not let the target delete a non-pending (accepted) share', async () => {
+  it('lets the target leave an accepted share (and a third party cannot take it)', async () => {
     const shareId = await acceptAndJoin('librarian');
-    await assertFails(deleteDoc(doc(targetCtx().firestore(), 'shares', shareId)));
+    const targetDb = targetCtx().firestore();
+    const thirdDb = thirdCtx().firestore();
+    // the third party cannot delete someone else's grant
+    await assertFails(deleteDoc(doc(thirdDb, 'shares', shareId)));
+    // the target can leave their own accepted share — access ends on next read
+    await assertSucceeds(deleteDoc(doc(targetDb, 'shares', shareId)));
   });
 });
 

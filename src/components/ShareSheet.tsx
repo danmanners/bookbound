@@ -4,6 +4,7 @@ import Sheet from './Sheet';
 import { useBookbound } from '../store/store';
 import { inviteToLibrary, revokeShare } from '../lib/shared';
 import { SHARE_ROLES, SHARE_ROLE_LABEL, SHARE_ROLE_DESCRIPTION, type ShareRole } from '../lib/shares';
+import type { Profile } from '../lib/model';
 
 interface ShareSheetProps {
   open: boolean;
@@ -11,6 +12,8 @@ interface ShareSheetProps {
   /** The signed-in user's email + uid — only for invites. */
   ownerEmail: string;
   ownerUid: string;
+  /** The owner's profile — carried on the invite so the target sees "Shared by". */
+  ownerProfile: Profile | null;
 }
 
 /**
@@ -22,7 +25,7 @@ interface ShareSheetProps {
  * read-only. Revocation is per-invite — the rules cut access at the next
  * read, no extra cleanup needed.
  */
-export default function ShareSheet({ open, onClose, ownerEmail, ownerUid }: ShareSheetProps) {
+export default function ShareSheet({ open, onClose, ownerEmail, ownerUid, ownerProfile }: ShareSheetProps) {
   const shares = useBookbound((s) => s.shares);
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<ShareRole>('patron');
@@ -39,7 +42,7 @@ export default function ShareSheet({ open, onClose, ownerEmail, ownerUid }: Shar
     setBusy(true);
     setError(null);
     setNotice(null);
-    const result = await inviteToLibrary(ownerUid, ownerEmail, email.trim(), role);
+    const result = await inviteToLibrary(ownerUid, ownerEmail, email.trim(), role, ownerProfile ?? undefined);
     setBusy(false);
     if (result.ok) {
       setEmail('');
@@ -75,6 +78,12 @@ export default function ShareSheet({ open, onClose, ownerEmail, ownerUid }: Shar
         {/* invite */}
         <section className="rounded-2xl border border-line bg-raised p-4">
           <h3 className="font-display text-lg font-semibold text-ink">Invite someone in</h3>
+          {ownerProfile?.firstName && (
+            <p className="mt-1 text-xs text-ink-soft">
+              You share as <span className="font-semibold text-ink">{`${ownerProfile.firstName}${ownerProfile.lastName ? ` ${ownerProfile.lastName}` : ''}`}</span>
+              {ownerProfile.handle ? <span className="font-semibold text-ink"> (@{ownerProfile.handle})</span> : null}
+            </p>
+          )}
           <p className="mt-1 text-xs leading-relaxed text-ink-soft">
             Type their Bookbound email. They must accept when they sign in — nothing is shared until they do.
           </p>
