@@ -29,11 +29,20 @@ resource "google_project_service" "identity_toolkit" {
   disable_on_destroy   = false
 }
 
+resource "google_project_service" "firebase" {
+  project              = local.effective_project
+  service              = "firebase.googleapis.com"
+  disable_on_destroy   = false
+}
+
 # Enable Firebase on the GCP project (beta resource — see provider note).
 resource "google_firebase_project" "this" {
   provider = google-beta
 
   project = local.effective_project
+
+  # Firebase Management API must be enabled before Firebase can be created.
+  depends_on = [google_project_service.firebase]
 }
 
 # Firestore database — the collection store for books / copies / loans.
