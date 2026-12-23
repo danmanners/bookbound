@@ -92,8 +92,11 @@ Variables**) — public-by-design client config, not secrets: `VITE_FIREBASE_API
 `VITE_FIREBASE_RECAPTCHA_KEY`. Without them the build stays local-only.
 
 Publishing the image is intentionally NOT in CI: GITHUB_TOKEN cannot push to
-the private ghcr.io package (403) — that step needs a PAT with
-`write:packages`. The deploy itself is a GitOps step in the labops repo.
+the private ghcr.io package (403 — the token only reaches packages linked to
+this repo, and this package is unlinked/private). To enable publishing later:
+link the package to the repo in the UI, then add back the login + `docker push`
+step — or give CI a PAT with `write:packages` (repo secret). The deploy itself
+is a GitOps step in the labops repo.
 
 ## Status
 

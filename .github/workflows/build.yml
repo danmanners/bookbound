@@ -1,7 +1,6 @@
 # Build & security — builds the container image from this repo, scans it with
 # Trivy (SARIF → GitHub Security tab), generates an SBOM (GitHub Dependency
-# Graph), fails the build on fixable CRITICAL/HIGH findings, and — on main
-# only — pushes the gated image to ghcr.io.
+# Graph), and fails the build on fixable CRITICAL/HIGH findings.
 #
 # All GitHub Actions are pinned to full-length commit SHAs (the strongest
 # pinning GitHub Actions supports); the Docker base images are pinned to
@@ -14,15 +13,17 @@ on:
   pull_request:
   workflow_dispatch:
 
-# permissions intentionally omitted — the repository default (Settings →
-# Actions → General → Workflow permissions, "Read and write permissions")
-# is used so the GITHUB_TOKEN can push to the private ghcr.io package.
+permissions:
+  contents: write # required to submit the SBOM to the Dependency Graph
+  security-events: write # required to upload SARIF to the Security tab
+
 concurrency:
   group: build-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
-  IMAGE: ghcr.io/danmanners/bookbound
+  # Local-only tag — the image is never pushed from CI.
+  IMAGE: bookbound
 
 jobs:
   build-scan-publish:
@@ -40,18 +41,11 @@ jobs:
         with:
           bun-version: "1.5.0"
 
-      - name: Log in to GHCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Build image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          push: false # pushed only after the security gate passes
+          push: false
           load: true
           tags: ${{ env.IMAGE }}:${{ github.sha }}
           cache-from: type=gha
@@ -118,8 +112,8 @@ jobs:
           path: dependency-results.sbom.json
           retention-days: 30
 
-      # Publish only on main, only after the gate passes — a failing gate
-      # blocks the push so unscanned/unfixed images never reach the registry.
-      - name: Push image
-        if: github.ref == 'refs/heads/main'
-        run: docker push ${{ env.IMAGE }}:${{ github.sha }}
+      # Publishing is intentionally not a CI step: GITHUB_TOKEN cannot push to
+      # the private, unlinked ghcr.io package (403 — the token only reaches
+      # packages linked to this repo). To enable publishing: link the package
+      # to the repo in the UI, then restore the push below — or give CI a
+      # fine-grained PAT with write:packages (repo secret, login step restored).
