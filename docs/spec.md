@@ -269,41 +269,47 @@ paper under warm lamp light; nothing feels cold or sterile.
 
 ## 8. Data & persistence
 
-**Short answer: there is no database server in v1.** The app is a static SPA;
-all state — books, copies, loans, shelving, settings — lives in the browser
-(localStorage, key `bookbound-v1`), persists across restarts, and never leaves
-the device. Kubernetes / the container have **no data plane**: no StatefulSet,
-no database, no PVC. The web container is stateless.
+**v1 is client-only.** All state — books, copies, loans, shelving, settings —
+lives in the browser (localStorage, key `bookbound-v1`), persists across
+restarts, and never leaves the device. The web container is stateless:
+Kubernetes adds no StatefulSet, no database, no PVC.
 
-What that buys: zero infrastructure, offline-first, instant to deploy, and
-microseconds of reads on a single device.
+What that buys: zero infrastructure, offline-first, instant to deploy.
 
-What that costs: data is browser-local (per profile, per device). iOS/Safari
-can evict data under storage pressure; a user clearing site data loses their
-collection. Mitigations, all in v1:
+What it costs: data is browser-local (per profile, per device), and iOS
+storage pressure can evict it. Mitigations, all in v1:
 
 - versioned data envelope (`{ version: 1, ... }`) with a `migrate()` path for
   any future schema change
 - full JSON **export/import** in Settings — one click backs the whole
   collection up to a file
-- **reset to demo data** action (DevTools/seed) for a clean start or demo
+- **reset to demo data** action for a clean start or demo
 
-Why not the heavier options now (recorded as deliberate calls, not oversights):
+**The real persistence arrives with M8 (see §10):** a managed
+Firebase backend — Firestore (per-user document collections) for the
+collection data, Firebase Auth for accounts — reachable from the SPA with the
+Firebase JavaScript SDK. LocalStorage remains as the offline cache /
+write-behind buffer; Firestore is the source of truth. That's the "things
+are actually persistent" slice, and it is **not in v1**.
+
+Why not heavier options now (recorded as deliberate calls, not oversights):
 
 - **IndexedDB** — nice-to-have; far overkill for single-user, kilobyte-scale
-  metadata. Generated SVG covers mean no image blobs are stored at all, so
-  there is no payload to justify it yet.
-- **SQLite (WASM)** — real query power, but it puts SQL/WASM in the bundle and
-  adds infra that saves the user from nothing at this scale.
-- **Backend (Postgres + API, in k8s)** — the natural future step, with the
-  first slice already on the roadmap (see §11 **M8**, TODO: email auth). The
-  entire data model is plain serializable JSON, so a service can attach later
-  without rework: same shapes, new writer. Accounts, sync, multi-device and
-  sharing all live behind that wall. **Explicitly future work, not in v1.**
+  metadata. Generated SVG covers mean no image blobs are stored at all.
+- **SQLite (WASM) / Postgres in k8s** — real query power and no per-request
+  pricing, but it puts infra (StatefulSet + PVC + service + migrations) in
+  the k8s deploy for a personal-scale collection, and buys nothing Firebase
+  doesn't do for $0. Escape hatch documented below.
+- **DynamoDB + Cognito** — viable and similarly cheap for a personal app
+  (cents/month), but the data model doesn't fit its document-by-partition
+  shape well, better-auth has **no DynamoDB adapter** (SQL-only schema), so
+  auth and persistence become two separate systems with no shared writer —
+  and the whole sync story re-opens. Kept as a documented fallback, not the
+  MVP path.
 
-Explicit non-goal for v1: a running Postgres or any k8s-managed database. The
-container ships no data, the app never asks for one, and persistence is the
-browser's job.
+Explicit non-goal for v1: accounts, sync, multi-device, a running database —
+the browser is the database. **None of that is needed to ship Pillar A–C;**
+persistence is the one thing that needs a decision and it's in §10.
 
 ## 9. Architecture rules
 
@@ -311,50 +317,70 @@ browser's job.
 - Store actions are the only state writers; components never mutate state
   directly
 - Every screen is lazy-loaded; `lib/` is shared (not per-screen)
-- No external network calls in v1 — no REST, no telemetry, no fonts/CDN
-- Secrets: none. No `.env` in the repo
+- Network calls in v1: **only** the barcode-metadata lookup (Archive.org) when
+  the user scans a book — no telemetry, no accounts, no fonts/CDN; everything
+  else stays local. Post-MVP (M8+), Firebase SDK calls are the one new
+  network path, isolated behind a writer interface
+- Secrets: none in v1. No `.env` in the repo (later: Firebase config is
+  public-by-design, passed via build-time env on a separate config file —
+  never committed)
 
-## 10. Future: authentication & sync
+## 10. Authentication & persistence (post-MVP)
 
-**Status: TODO, post-MVP (after M7)** — tracked as **M8** in the milestones.
-Not built now; designed here so the MVP leaves a clean crack to widen.
+**Status: TODO — the "things are actually persistent" slice, M8/M9 (after M7).**
+Not built now; designed here so the MVP leaves a clean crack to widen. The
+decision it forces: **which managed persistence + auth to use.** Recommendation
+and alternatives recorded below — all require confirming before M8 begins.
 
-**Auth approach.** Basic **email-based authentication**, self-hosted:
-`better-auth` 1.7.x (MIT, TypeScript, framework-agnostic) on a small backend
-service. It ships exactly what's needed with no rework of the model:
+### Recommended: Firebase (Firestore + Firebase Auth)
 
-- email + password (bcrypt) with email verification, sign-in rate limiting,
-  and password reset
-- **magic-link** (passwordless) as an alternative sign-in path, via the
-  `magic-link` plugin — the "just email me a link" flow is likely the better
-  MVP for a personal app
-- **Google SSO** on the same config — `socialProviders.google` + the Google
-  OAuth client — the "later" slice of this TODO (**M9**), not a new
+The cheapest honest way to make data real, with zero k8s-side data plane:
+
+- **Firestore** per-user document collections — the whole collection model
+  (books / copies / loans / settings) fits it; no image blobs (covers are
+  generated SVG), hundreds of docs, tiny reads/writes, all well inside the
+  Spark no-cost limits: **1 GiB storage, 20K writes/day, 50K reads/day,
+  10 GiB egress** — a personal app runs at $0/month, **far under $7**
+- **Firebase Auth** — email + password, passwordless **email link**, and
+  **Google SSO** natively, one project config, no backend service, no sync
+  server, no Postgres/PVC/StatefulSet. Identity Platform free tier: 50K MAUs;
+  no credit card needed on Spark
+- Client-side SDK (`firebase` 13.5.x) — the SPA talks to both directly;
+  **Firestore security rules** enforce per-user read/write (uid-partitioned
+  collections), no trust in the client
+- Sync: `onSnapshot` listeners keep the in-memory zustand store warm —
+  localStorage stays as offline cache/write-behind; multi-device comes free
+
+### Alternatives (recorded, not chosen)
+
+- **AWS DynamoDB + Cognito** — the user's other instinct, and similarly cheap
+  (fractions of $1/month at personal scale; DynamoDB standard ~$0.625/MCU /
+  $0.125/RRU + $0.25/GB, Cognito Essentials: free tier 10K MAUs/account).
+  Not chosen: the data model doesn't fit a document-by-partition shape;
+  **better-auth has no DynamoDB adapter**, so auth and data would be two
+  separate systems with no shared writer; and the whole sync design
+  re-opens. Fine as a documented fallback if we'd rather stay in AWS.
+- **Supabase** — Postgres + Auth, free tier (2 active projects, 50K MAU,
+  500 MB) — an excellent SQL-shaped alternative; chosen against on account of
+  the 7-day inactivity pause (data stops syncing when the project idles) and
+  the 2-project limit, which are awkward for a live-once/sync-forever app.
+- **Self-hosted Postgres in k8s** — max control, most ops: StatefulSet + PVC +
+  service + migrations + TLS for ingress; unnecessary for personal scale.
+
+### Shape of the work (post-MVP, not built)
+
+- **M8**: Firebase project + Auth (email/password or magic link), Firestore
+  per-user collections + security rules, sync from localStorage (one-time
+  upload of the existing collection on first sign-in, then live sync),
+  Settings sign-in/out, sync-status indicator in the shell
+- **M9**: Google SSO — one provider checkbox + Google Cloud OAuth client
+  (client ID/secret, consent screen + authorized redirect URI), no new
   architecture
-- session management, account linking/unlinking, rate limiting, TypeScript
-  session inference out of the box
-
-**Shape of the backend (post-MVP, not built):**
-
-- New `api/` service in the repo (bun container, `oven/bun` base) beside the
-  web container. Postgres in k8s (StatefulSet + PVC + Service), with
-  **Drizzle ORM** + the better-auth schema (`user`, `session`, `account`,
-  `verification`).
-- Sync: on first sign-in the browser's local collection uploads as the
-  account's seed of truth; subsequent reads/writes come from the API and
-  re-hydrate the existing zustand/persist store — no client-side rework,
-  just a writer swap
-- Email delivery via SMTP (self-hosted) or a managed transactional email
-  provider behind a single `email` adapter — never vendor-locked to it
-- The nginx SPA is unchanged: same container, same port, same `/healthz` —
-  the backend is an additional Deployment behind the same ingress
-
-**Privacy:** auth data (email, sessions) lives entirely on our side; the app
-stores no other PII; SSO is opt-in, not required
-
-**What v1 does NOT do:** no sign-in screen, no accounts, no sync, no
-backend. The MVP keeps the current client-only, single-user, localStorage
-model and everything in §8 stays true.
+- **Privacy**: auth data (email, sessions) is managed by Firebase — emails
+  visible to Google only; no other PII; SSO is opt-in
+- **v1 keeps exactly its current shape** — no sign-in screen, no accounts, no
+  network, no Postgres. Everything in §8 stays true; the JS SDK stays out of
+  the v1 bundle
 
 ## 11. Performance budget
 
@@ -376,28 +402,29 @@ model and everything in §8 stays true.
 - **M6** PWA polish + container build + smoke test (port 8080, `/healthz`)
 - **M7** QA pass, README, final commit — Kubernetes manifests afterwards
 
-**TODO (post-MVP, after M7):**
+**TODO (post-MVP, after M7) — see §10 for the persistence decision:**
 
-- **M8** Email authentication (TODO): backend service (bun + better-auth +
-  Drizzle + Postgres), email verification, magic-link or password sign-in,
-  data migration from localStorage to the per-account store, sign-in/out in
-  Settings, sync-status indicator in the shell
-- **M9** Google SSO (TODO): add Google as an OAuth provider on the same
-  better-auth config, pick a Google Cloud OAuth client (client ID/secret,
-  consent screen + redirect URI), link/unlink account UI — no architecture
-  change, just one provider and one credential
+- **M8** Actually-persistent data (TODO): Firebase project (Firestore +
+  Firebase Auth), per-user collections + security rules, email/password or
+  email-link sign-in, localStorage → Firestore sync (one-time upload on first
+  sign-in, then `onSnapshot` live sync), Settings sign-in/out, sync-status
+  indicator in the shell
+- **M9** Google SSO (TODO): enable the Google provider in Firebase Auth, pick
+  a Google Cloud OAuth client (client ID/secret, consent screen + authorized
+  redirect URI), link/unlink account UI — one provider, one credential, no
+  new architecture
 
 ## 13. Risks & decisions
 
 | # | Risk / decision | Call |
 |---|---|---|
 | R1 | TS 7.1.2 exists but typescript-eslint 8.77.0 only supports TS <6.1.0 → lint breaks | Pin **TypeScript 6.0.3**. Re-evaluate on TS 6.1+ having official typescript-eslint support |
-| R2 | Single-user client-only data in localStorage | Accept. Export/import in settings; document that iOS/Safari evicts nothing but Back-button bugs must be tested; future backend attach point is the model |
+| R2 | Single-user client-only data in localStorage | Accept for v1. Export/import in settings; document that iOS/Safari evicts nothing but Back-button bugs must be tested; real persistence arrives in M8 (Firestore, §10) |
 | R3 | Swipe deck on touch | framer-motion drag + spring-back; verify on real iOS/Android in M4 (or at least the browser drag + keyboard paths) |
 | R4 | Fictional seed data | All titles/authors are original — no real book metadata copied (covers are generated SVG) |
 | R5 | App name & scope sign-off | "Bookbound" is a working name — confirm before M1 |
 | R6 | Camera + metadata lookup are browser-dependent | Scope to rear-camera ISBN scan on desktop/Android/iOS Chrome/Safari/Firefox via @zxing/browser; metadata lookup is best-effort (offline ⇒ ISBN-only form); failure never blocks cataloging |
-| R7 | Auth adds a backend + accounts + data migration — the biggest architecture change | Deferred to post-MVP on purpose; spec only fixes the shape (bun api service + Postgres + better-auth), no code yet. If it triggers before M7, stop and re-scope |
+| R7 | Auth + persistence add a managed-backend dependency + account data migration — the biggest architecture change | Deferred to post-MVP on purpose; spec only fixes the shape (Firestore + Firebase Auth, §10), no code yet. If it triggers before M7, stop and re-scope |
 
 ## 14. Open questions for Dan
 
@@ -408,6 +435,5 @@ model and everything in §8 stays true.
 4. **Export/import JSON** in the MVP — yes/no? (My call: yes, cheap, backs up the app.)
 5. **Container** — are we committed to `nginx-unprivileged` + port 8080 (the
    spec's contract for the later k8s manifests)?
-6. **Auth (post-MVP)** — password vs. magic-link (or both? better-auth
-   supports either) — and self-hosted Postgres (vs. a managed database) for
-   the future backend?
+6. **Persistence** — Firebase (recommended, §10) vs. DynamoDB + Cognito vs.
+   Supabase — and email/password vs. email-link sign-in?
