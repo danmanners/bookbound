@@ -10,6 +10,7 @@ import SpiceBadge from '../components/SpiceBadge';
 import EmptyState from '../components/EmptyState';
 import SwipeRow from '../components/SwipeRow';
 import { useSharedLibraryBooks, type SharedBookRow } from '../lib/useSharedBooks';
+import SharedBookModal from '../components/SharedBookModal';
 import { SHARE_ROLE_LABEL } from '../lib/shares';
 
 type SortKey = 'recent' | 'title' | 'rating' | 'author';
@@ -35,6 +36,7 @@ export default function Library() {
   const [statusFilter, setStatusFilter] = useState<BookStatus | 'all'>('all');
   const [genre, setGenre] = useState<string>('all');
   const [sort, setSort] = useState<SortKey>('recent');
+  const [sharedBook, setSharedBook] = useState<SharedBookRow | null>(null);
 
   const genres = useMemo(() => ['all', ...Array.from(new Set([...books, ...sharedBooks].map((b) => b.genre))).sort()], [books, sharedBooks]);
 
@@ -175,12 +177,21 @@ export default function Library() {
             return (
               <li key={sharedRow ? `${sharedRow.ownerId}:${b.id}` : b.id}>
                 {sharedRow ? (
-                  <Link
-                    to={`/shared/${sharedRow.ownerId}`}
-                    className="group flex items-center gap-3 rounded-2xl border border-caramel/40 bg-caramel/5 p-2.5 transition-all hover:scale-[1.01] hover:shadow-card focus:outline-none focus-visible:ring-2 focus-visible:ring-caramel/60"
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setSharedBook(sharedRow)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSharedBook(sharedRow);
+                      }
+                    }}
+                    aria-label={`Open ${sharedRow.title} — in ${sharedRow.ownerLabel}'s library`}
+                    className="group flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-caramel/40 bg-caramel/5 p-2.5 text-left transition-all hover:scale-[1.01] hover:shadow-card focus:outline-none focus-visible:ring-2 focus-visible:ring-caramel/60"
                   >
                     {inner}
-                  </Link>
+                  </div>
                 ) : (
                   <SwipeRow book={b as Book}>
                     <Link
@@ -196,6 +207,7 @@ export default function Library() {
           })}
         </ul>
       )}
+      <SharedBookModal book={sharedBook} onClose={() => setSharedBook(null)} />
     </div>
   );
 }
