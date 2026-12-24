@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useBookbound } from './store';
+import { viewOfSeedCard } from '../lib/discover';
 
 function freshState() {
   // Reset to the seed via the store's own reset action (same code path as Settings).
@@ -134,11 +135,11 @@ describe('store — maintenance', () => {
 });
 
 describe('store — discovery pool', () => {
-  it('addBookFromDiscover saves a book and dismisses the card', () => {
+  it('addBookFromCard saves a book and dismisses the card', () => {
     const poolBefore = useBookbound.getState().discoverPool;
     const dismissedBefore = useBookbound.getState().dismissed;
     const card = poolBefore[0];
-    const bookId = useBookbound.getState().addBookFromDiscover(card.id);
+    const bookId = useBookbound.getState().addBookFromCard(viewOfSeedCard(card));
     expect(bookId).toBeTruthy();
     const s = useBookbound.getState();
     expect(s.books.find((b) => b.id === bookId)?.title).toBe(card.title);
@@ -146,11 +147,11 @@ describe('store — discovery pool', () => {
     expect(s.dismissed.length).toBe(dismissedBefore.length + 1);
   });
 
-  it('addBookFromDiscover is idempotent for books already in the library (no duplicate)', () => {
+  it('addBookFromCard is idempotent for books already in the library (no duplicate)', () => {
     const card = useBookbound.getState().discoverPool[0];
-    useBookbound.getState().addBookFromDiscover(card.id);
+    useBookbound.getState().addBookFromCard(viewOfSeedCard(card));
     const booksAfterFirst = useBookbound.getState().books.length;
-    const result2 = useBookbound.getState().addBookFromDiscover(card.id);
+    const result2 = useBookbound.getState().addBookFromCard(viewOfSeedCard(card));
     expect(result2).toBeNull(); // no second book created
     expect(useBookbound.getState().books.length).toBe(booksAfterFirst);
   });

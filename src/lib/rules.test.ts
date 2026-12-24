@@ -433,3 +433,77 @@ describe('spice cache — shared, permanent, validated', () => {
     await assertFails(deleteDoc(doc(db, 'spiceCache', 'the-poison-daughter')));
   });
 });
+
+describe('discovery cache — shared, validated, refreshable', () => {
+  const DOC = {
+    key: 'bestseller:24',
+    orderby: 'bestseller',
+    perPage: 24,
+    fetchedAt: '2026-12-23T00:00:00.000Z',
+    source: 'readark',
+    books: [{ slug: 'the-poison-daughter', title: 'The Poison Daughter', author: 'Sheila Masterson', spice: 2 }]
+  };
+
+  it('lets a signed-in user read the cache', async () => {
+    const db = targetCtx().firestore();
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'discoverCache', 'bestseller:24'), DOC);
+    });
+    await assertSucceeds(getDoc(doc(db, 'discoverCache', 'bestseller:24')));
+  });
+
+  it('lets a signed-in user cache a valid list', async () => {
+    const db = targetCtx().firestore();
+    await assertSucceeds(setDoc(doc(db, 'discoverCache', 'bestseller:24'), DOC));
+  });
+
+  it('rejects an unauthenticated read', async () => {
+    const db = testEnv.unauthenticatedContext().firestore();
+    await assertFails(getDoc(doc(db, 'discoverCache', 'bestseller:24')));
+  });
+
+  it('rejects a doc with a missing key', async () => {
+    const db = targetCtx().firestore();
+    await assertFails(setDoc(doc(db, 'discoverCache', 'bestseller:24'), { ...DOC, key: '' }));
+  });
+
+  it('rejects a doc with an unknown orderby', async () => {
+    const db = targetCtx().firestore();
+    await assertFails(setDoc(doc(db, 'discoverCache', 'bestseller:24'), { ...DOC, orderby: 'evil' }));
+  });
+
+  it('rejects a doc with an out-of-range perPage', async () => {
+    const db = targetCtx().firestore();
+    await assertFails(setDoc(doc(db, 'discoverCache', 'bestseller:24'), { ...DOC, perPage: 99 }));
+  });
+
+  it('rejects a doc with the wrong source', async () => {
+    const db = targetCtx().firestore();
+    await assertFails(setDoc(doc(db, 'discoverCache', 'bestseller:24'), { ...DOC, source: 'evil' }));
+  });
+
+  it('rejects a doc with an empty books list', async () => {
+    const db = targetCtx().firestore();
+    await assertFails(setDoc(doc(db, 'discoverCache', 'bestseller:24'), { ...DOC, books: [] }));
+  });
+
+  it('allows refreshing an existing snapshot (overwriting is the point of the cache)', async () => {
+    const db = targetCtx().firestore();
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'discoverCache', 'bestseller:24'), DOC);
+    });
+    await assertSucceeds(setDoc(doc(db, 'discoverCache', 'bestseller:24'), {
+      ...DOC,
+      fetchedAt: '2026-12-24T00:00:00.000Z',
+      books: [...DOC.books, { slug: 'fourth-wing', title: 'Fourth Wing', author: 'Rebecca Yarros', spice: 3 }]
+    }));
+  });
+
+  it('rejects deletes', async () => {
+    const db = targetCtx().firestore();
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'discoverCache', 'bestseller:24'), DOC);
+    });
+    await assertFails(deleteDoc(doc(db, 'discoverCache', 'bestseller:24')));
+  });
+});

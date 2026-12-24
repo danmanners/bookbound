@@ -100,6 +100,24 @@ books, tracks what they read, and leans into romance novels. Personal scale
   Swipe right / press → adds to library with status `want`; swipe left / press →
   dismisses (persisted). Keyboard: ← pass, → want. Framer-motion drag with
   spring-back on release
+  **The deck has two sources**:
+  - **Guests (demo)**: the seeded `discoverPool` — guest-only by design, never
+    synced, never shows seed cards in a signed-in account (the sync bridge
+    clears it on sign-in). The demo is a mock-up: fictional titles, ratings,
+    tropes.
+  - **Signed-in**: the live Readark bestseller list (`GET /books?orderby=bestseller&per_page=24`)
+    — real titles, real spice ratings, real covers, real bestseller ranks and
+    subgenres — via the shared client in `src/lib/readark.ts` (one queue,
+    ~1 request/second, cache-checked BEFORE any call) and a shared 24-hour
+    Firestore snapshot (`discoverCache/bestseller:24` — append-once/refresh,
+    validated by the rules, readable by any signed-in user). The snapshot is
+    the API's permanent memory: a warm session never touches the network, and
+    the API is hit at most once per query per 24h across ALL users. The deck
+    renders real cards with the real cover, spice flames (or "Not rated"),
+    bestseller rank + category, subgenre chips and a "Book page ↗" link.
+    The guest demo pairing panel is seed-only — real cards carry no tropes
+    (the API doesn't publish them) so there is no honest pairing story for
+    real cards yet.
 - **Pairing**: given the top card, surface books in *your library* sharing ≥2
   tropes, ranked by overlap; each row shows "why it pairs" + your rating
 - **Pool state**: seen/passed titles persisted; user adds real titles from any
@@ -438,6 +456,16 @@ breaks.
   The shared spice-rating cache (`spiceCache/{slug}`) is public data — title /
   author / spice / darkness / permalink, all of it free metadata from readark.app
   — readable by any signed-in user, never containing user content or PII.
+- **The shared discovery cache (`discoverCache/{key}`) is the same posture,
+  with two extra rules**: (1) it is refreshable (overwritable), because
+  bestseller rankings rotate — the cache is a 24h snapshot, not a ledger;
+  (2) it is re-normalized at read time, so a poisoned snapshot can't shape
+  the UI (bad spice/rank/URLs collapse to null, not to a crash). Only
+  https://readark.app/ URLs may render as links or covers
+  (`safeReadarkUrl` in `src/lib/readark.ts`), and the 24h TTL rejects both
+  stale and future-dated snapshots. The rules validate the envelope — the
+  books elements are deep-validated by the client only (the rules engine
+  can't iterate arrays).
 
 ### Verification gates (enforced by tooling, not discipline)
 

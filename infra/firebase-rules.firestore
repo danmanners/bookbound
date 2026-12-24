@@ -146,6 +146,20 @@ service cloud.firestore {
         && (!('shareBy' in d) || d.shareBy in ['email', 'firstName', 'fullName', 'handle']);
     }
 
+    function isValidDiscoverCacheDoc() {
+      let d = request.resource.data;
+      return d.keys().hasAll(['key', 'orderby', 'perPage', 'fetchedAt', 'source', 'books'])
+        && d.key is string && d.key.size() > 0 && d.key.size() <= 120
+        && d.orderby is string && d.orderby in ['bestseller', 'newest', 'score']
+        && d.perPage is number && d.perPage >= 1 && d.perPage <= 48
+        && d.fetchedAt is string && d.fetchedAt.size() <= 40
+        && d.source == 'readark'
+        // The list is envelope-validated — the client normalizes every entry
+        // before writing, so deeply validating elements here would need a
+        // second, hand-rolled validator for no real gain.
+        && d.books is list && d.books.size() >= 1 && d.books.size() <= 48;
+    }
+
     function isValidSpiceCacheDoc() {
       let d = request.resource.data;
       return d.keys().hasAll(['slug', 'title', 'author', 'spice', 'darkness', 'permalink', 'fetchedAt', 'source'])
@@ -235,6 +249,16 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/shares/$(request.resource.data.shareId)).data.status == 'accepted'
         && get(/databases/$(database)/documents/shares/$(request.resource.data.shareId)).data.role == request.resource.data.role;
       allow update: if false;
+    }
+
+    // --- Discovery cache (readark bestseller list — shared, refreshed) ──
+    // Public data: any signed-in user may read or write the snapshot.
+    // Writes are validated; the doc may be refreshed (overwritten) since
+    // rankings rotate — the cache, not a ledger.
+    match /discoverCache/{key} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && isValidDiscoverCacheDoc();
+      allow delete: if false;
     }
 
     // --- Spice cache (readark ratings — shared, permanent) ─────────────

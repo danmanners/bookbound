@@ -150,6 +150,37 @@ export interface DiscoverCard {
   pairNote: string | null;
 }
 
+/**
+ * A discovery-deck card — the one shape the Discover screen renders, whether
+ * the card comes from the guest demo pool (seed) or the live Readark
+ * catalogue (readark). The two sources fill different parts honestly — a
+ * seed card carries fictional tropes/rating/year, a readark card carries
+ * real price/bestseller/subgenre data and leaves the seed-only parts empty.
+ */
+export interface DiscoverView {
+  id: string;
+  source: 'seed' | 'readark';
+  title: string;
+  author: string;
+  /** 1–5 (null = unrated — the readark list carries spice null). */
+  spice: SpiceLevel | null;
+  /** Seed only — the readark list does not publish a year. */
+  year: number | null;
+  /** Seed only — fictional aggregate rating. */
+  ratingAvg: number | null;
+  /** Seed only — the app's trope vocabulary; readark cards carry []. */
+  tropes: Trope[];
+  pairNote: string | null;
+  /** Readark only — Amazon bestseller rank + category (rank 1 = bestseller). */
+  bestseller: { rank: number; category: string } | null;
+  /** Readark only — a real cover URL. */
+  coverImage: string | null;
+  /** Readark only — the book's subgenres. */
+  subgenres: string[];
+  /** Readark only — the book's page on readark. */
+  permalink: string | null;
+}
+
 export interface Envelope {
   version: 1;
   books: Book[];

@@ -5,12 +5,12 @@ A cozy bookshop coffee-shop mashup of Goodreads + romance.io + a physical librar
 | Feature | What it gives you |
 |---|---|
 | **Library tracking** | Shelves, 5-star ratings, reviews & notes, reading progress, goals, streaks, barcode scanning |
-| **Romance discovery** | Spice-flame rated (1–5) romance titles, trope tags, a swipe deck, pairing suggestions |
+| **Romance discovery** | Spice-flame rated (1–5) romance titles, trope tags, a swipe deck (live Readark bestseller list for signed-in users), pairing suggestions (demo deck) |
 | **Physical library** | Locations with capacity, conditions, checkout/return with overdue alerts |
 
 Design system: parchment-and-espresso — latte cream `#f3e8d7`, roasted mocha `#7c4a2d`, caramel `#9c5e2d`, eucalyptus sage and plum. Fraunces (display) + Inter (body), self-hosted.
 
-**Status:** v0.2.6 — MVP complete; Firebase sync live (post-MVP). See `docs/spec.md` for the full product spec and milestones.
+**Status:** v0.7.0 — MVP complete; Firebase sync live (post-MVP). See `docs/spec.md` for the full product spec and milestones.
 
 ## Local development
 
@@ -50,7 +50,7 @@ docs/         spec, terrakube setup
 ## Features
 
 - **Library tracking** — shelves, ratings, 5-star review, reading progress, goals, streaks, archive.org ISBN lookup (13→10 conversion), barcode scanning — with an optional **compressed cover image** per book (Open Library covers, canvas-compressed ≤ ~150KB, stored with the book, works offline).
-- **Romance discovery** — spice-flame ratings, trope tags, swipe deck, pairing suggestions. The demo deck is guest-only; a signed-in account never shows seed cards. (The app's own nginx reverse-proxies `/api/books` to the internal `bookbound-worker` service — see below — so a real Google Books-backed deck can replace the demo card later. Not wired yet.)
+- **Romance discovery** — spice-flame ratings, trope tags, swipe deck, pairing suggestions. **Guests get the demo deck** (guest-only seed cards, never synced). **Signed-in accounts get the live Readark bestseller list** — real titles, real spice ratings, real covers, real bestseller ranks, subgenres and book-page links. The deck is a shared 24-hour Firestore snapshot (`discoverCache/bestseller:24`) served without touching the API on a warm session; the API is called at most once per 24h across all users, via a single client-side queue (~1 request/second). Real cards carry honestly-marked fields (no fabricated year/rating/tropes — the list endpoint doesn't publish them), and the guest pairing panel is seed-only.
 - **Physical library** — locations with capacity, conditions, checkout/return with overdue alerts.
 - **Sync** — Firestore-first, offline-first (localStorage cache), profile-per-user, App Check enforced.
 - **Accounts** — email/password auth (or Google SSO, M9). Delete your account from Settings (typed-email confirm; wipes Firestore + local state + the auth user).
@@ -145,4 +145,6 @@ No secrets in the repo, no server-side code, non-root container, App Check + Fir
 - **Pre-commit gate** (enabled per checkout): `git config core.hooksPath scripts/hooks` — fails commits that stage env files, private keys, or secret-pattern content.
 - **Dependency scanning**: `bun pm scan` (OSV) — installs blocked on fatal advisories; dated whitelist for known dev-only advisories in `.bun-scan.config.json`.
 - **Secrets are never baked in**: Firebase config (public-by-design) is injected at build time from env vars — see `.env.example`; `.env.local` is gitignored and blocked by the pre-commit hook.
-- **Runtime**: CSP / nosniff / DENY / no-referrer / camera=(self) headers; immutable caching on fingerprints; `/healthz`; PWA precache excludes network-dependent chunks. The CSP lives in `build/csp.conf` (one place, included by every location in `build/nginx.conf`) with the origins the runtime actually needs: archive.org, identitytoolkit/securetoken/firestore, recaptcha.google.com, www.google.com, www.gstatic.com (reCAPTCHA loader), content-firebaseappcheck.googleapis.com (App Check token exchange).
+- **Runtime**: CSP / nosniff / DENY / no-referrer / camera=(self) headers; immutable caching on fingerprints; `/healthz`; PWA precache excludes network-dependent chunks. The CSP lives in `build/csp.conf` (one place, included by every location in `build/nginx.conf`) with the origins the runtime actually needs: archive.org, identitytoolkit/securetoken/firestore, recaptcha.google.com, www.google.com, www.gstatic.com (reCAPTCHA loader), content-firebaseappcheck.googleapis.com (App Check token exchange), readark.app (discovery covers + spice ratings).
+- **Frontend — XSS**: no `dangerouslySetInnerHTML` / `eval` / `innerHTML` anywhere; every render escapes by default; every external link is `target="_blank" rel="noopener noreferrer"`; the two data-driven hrefs (discovery book pages, spice-rating book pages) only ever carry https://readark.app/ URLs — enforced at write (normalize), at read (re-validation) and at render time.
+- **Bad-actor abuse**: the discovery deck is a shared 24h Firestore snapshot — the API is hit at most once per 24h across all signed-in users; a warm session never touches the network. The spice cache is permanent and shared — likewise one call per title ever. The readark rate-limit is enforced by a single client-side queue (~1 req/sec). Discovery is read-only for everyone (no delete, refresh-in-place only); spice is append-only. Firestore writes are capped (size + count + shape) by the rules, so a malicious account can't fill the database with abuse. The internal `/api/books` proxy is ClusterIP-only (never publicly routable) and has no unauthenticated rate control at the edge — Google Books is free and unlimited-by-tier, so the exposure is informational, not monetary.

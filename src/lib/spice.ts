@@ -14,9 +14,7 @@
  */
 import { getFirebaseBundle } from './firebase';
 import type { SpiceLevel } from './model';
-
-const API_BASE = 'https://readark.app/wp-json/readark/v1';
-const MIN_INTERVAL_MS = 1000; // ~1 request per second — the API's stated limit
+import { enqueueReadark, readarkJson, normalizeBook as normalizeReadarkBook, safeReadarkUrl } from './readark';
 
 /** A cached spice rating — one readark book, stored permanently. */
 export interface SpiceData {
@@ -54,23 +52,6 @@ export function spiceCacheKey(title: string): string {
   return slug.length > 0 ? slug : '';
 }
 
-/** Serialize API calls through a module-level queue — one request in flight,
- * minimum 1 second between them. The cache is checked BEFORE this is
- * reached, so in practice this rarely fires. */
-let queue: Promise<unknown> = Promise.resolve();
-let lastRequestAt = 0;
-
-function enqueue<T>(fn: () => Promise<T>): Promise<T> {
-  const p = queue.then(async () => {
-    const wait = MIN_INTERVAL_MS - (Date.now() - lastRequestAt);
-    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-    lastRequestAt = Date.now();
-    return fn();
-  });
-  queue = p.catch(() => undefined);
-  return p;
-}
-
 export async function lookupSpice(
   title: string,
   _author: string | null | undefined,
@@ -80,64 +61,34 @@ export async function lookupSpice(
   if (!key) return null;
   const cached = await deps.cache.read(key);
   if (cached) return cached;
-  const data = await enqueue(() => deps.fetchBook(title));
+  const data = await enqueueReadark(() => deps.fetchBook(title));
   if (!data) return null;
   await deps.cache.write(key, data).catch(() => undefined);
   return data;
 }
 
-interface ReadarkListBook {
-  id?: unknown;
-  slug?: unknown;
-  title?: unknown;
-  full_title?: unknown;
-  author?: unknown;
-  spice?: unknown;
-  darkness?: unknown;
-  permalink?: unknown;
-}
-
-/** Normalize a readark book entry into our shape. The list entry carries
- * everything we need — the full detail endpoint is not called. */
-function normalizeBook(raw: ReadarkListBook): SpiceData | null {
-  const title = typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim() : null;
-  const author = typeof raw.author === 'string' ? raw.author.trim() : '';
-  const slug = typeof raw.slug === 'string' ? raw.slug : null;
-  if (!title || !slug) return null;
-  const spice = typeof raw.spice === 'number' ? raw.spice : 0;
-  const darkness = typeof raw.darkness === 'number' ? raw.darkness : 0;
-  return {
-    slug,
-    title,
-    author,
-    spice: spice >= 1 && spice <= 5 ? (spice as SpiceLevel) : null,
-    darkness: darkness >= 1 && darkness <= 5 ? darkness : null,
-    permalink: typeof raw.permalink === 'string' ? raw.permalink : null,
-    fetchedAt: new Date().toISOString()
-  };
-}
-
 /** The API search — free-text search, best title match. Returns null when
  * the search fails or finds nothing. */
 export const readarkLookup: SpiceLookupDeps['fetchBook'] = async (title) => {
-  try {
-    const url = `${API_BASE}/books?search=${encodeURIComponent(title)}&per_page=5`;
-    const res = await fetch(url, {
-      headers: { Accept: 'application/json', 'User-Agent': 'bookbound/0.5.0' }
-    });
-    if (!res.ok) return null;
-    const json = (await res.json()) as { books?: ReadarkListBook[] };
-    const books = Array.isArray(json.books) ? json.books : [];
-    const want = title.trim().toLowerCase();
-    // Prefer an exact title match; otherwise the first hit — the API
-    // orders its isbn/title-matched docs by relevance.
-    const exact = books.find((b) => typeof b.title === 'string' && b.title.trim().toLowerCase() === want);
-    const best = exact ?? books[0];
-    if (!best) return null;
-    return normalizeBook(best);
-  } catch {
-    return null;
-  }
+  const json = await readarkJson<{ books?: unknown[] }>(`/books?search=${encodeURIComponent(title)}&per_page=5`);
+  const books = Array.isArray(json?.books) ? json!.books! : [];
+  const want = title.trim().toLowerCase();
+  // Prefer an exact title match; otherwise the first hit — the API orders
+  // its isbn/title-matched docs by relevance.
+  const exact = books.find((b) => typeof (b as { title?: unknown })?.title === 'string' && (b as { title: string }).title.trim().toLowerCase() === want);
+  const best = exact ?? books[0];
+  if (!best) return null;
+  const normalized = normalizeReadarkBook(best as Parameters<typeof normalizeReadarkBook>[0]);
+  if (!normalized) return null;
+  return {
+    slug: normalized.slug,
+    title: normalized.title,
+    author: normalized.author,
+    spice: normalized.spice,
+    darkness: normalized.darkness,
+    permalink: normalized.permalink,
+    fetchedAt: new Date().toISOString()
+  };
 };
 
 /** The Firestore-backed cache — top-level collection `spiceCache`, readable
@@ -158,8 +109,8 @@ export function firebaseSpiceCache(): SpiceCache {
           title: typeof d.title === 'string' ? d.title : '',
           author: typeof d.author === 'string' ? d.author : '',
           spice,
-          darkness: typeof d.darkness === 'number' ? d.darkness : null,
-          permalink: typeof d.permalink === 'string' ? d.permalink : null,
+          darkness: typeof d.darkness === 'number' && d.darkness >= 1 && d.darkness <= 5 ? d.darkness : null,
+          permalink: safeReadarkUrl(d.permalink),
           fetchedAt: typeof d.fetchedAt === 'string' ? d.fetchedAt : ''
         };
       } catch {
@@ -175,7 +126,9 @@ export function firebaseSpiceCache(): SpiceCache {
         author: data.author,
         spice: data.spice,
         darkness: data.darkness,
-        permalink: data.permalink,
+        // Never write a URL the client wouldn't render — the rules cap
+        // length, not shape.
+        permalink: safeReadarkUrl(data.permalink),
         fetchedAt: data.fetchedAt,
         source: 'readark'
       });

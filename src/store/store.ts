@@ -8,7 +8,7 @@
  */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { Envelope, Book, Copy, ShelfLocation, Settings, BookStatus, CopyStatus, Profile, ShareBy } from '../lib/model';
+import type { Envelope, Book, Copy, ShelfLocation, Settings, BookStatus, CopyStatus, Profile, ShareBy, DiscoverView } from '../lib/model';
 import { SHARE_BY_OPTIONS } from '../lib/model';
 import { migrate, newId, envelopeOf } from '../lib/model';
 import { buildSeed } from '../lib/seed';
@@ -67,7 +67,7 @@ export interface BookboundActions {
 
   // discovery
   dismissCard: (id: string) => void;
-  addBookFromDiscover: (cardId: string) => string | null; // returns new book id or null (already saved)
+  addBookFromCard: (card: DiscoverView) => string | null; // returns new book id or null (already saved)
   resetDiscoverPool: () => void;
 
   // settings
@@ -245,21 +245,23 @@ export const useBookbound = create<StoreState>()(
       /* discovery */
       dismissCard: (id) =>
         set((s) => ({ isDemoSeed: false, dismissed: [...new Set([...s.dismissed, id])] })),
-      addBookFromDiscover: (cardId) => {
+      addBookFromCard: (card) => {
         const s = get();
-        const card = s.discoverPool.find((c) => c.id === cardId);
-        if (!card) return null;
         const already = s.books.some((b) => b.title === card.title && b.author === card.author);
         if (already) {
           set((st) => ({ isDemoSeed: false, dismissed: [...new Set([...st.dismissed, card.id])] }));
           return null;
         }
+        // Seed cards keep fictional metadata (they're the guest demo);
+        // real readark cards carry only honest real fields — genre from
+        // subgenres, unknown year/pages instead of invented ones.
+        const isSeed = card.source === 'seed';
         const id = get().addBook({
           title: card.title,
           author: card.author,
-          genre: 'Romance',
-          year: card.year,
-          pages: 320, // fictional placeholder — user edits after adding
+          genre: isSeed ? 'Romance' : (card.subgenres[0] ?? 'Romance'),
+          year: card.year ?? 0,
+          pages: isSeed ? 320 : 0, // seed: fictional placeholder; real: unknown
           tropes: card.tropes,
           cover: { palette: 'wine', ornament: 'band', initials: card.title.slice(0, 2).toUpperCase() },
           status: 'want',
