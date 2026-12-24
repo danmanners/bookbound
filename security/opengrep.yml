@@ -1,0 +1,50 @@
+# Code-smell / linting rules for Bookbound — repo-owned, hermetic, deterministic.
+# One source of truth (this file), no registry fetch.
+#
+# Severity ERROR fails the security job; WARNING is reported and does not
+# fail. Every rule here is verified to fire on a planted violation in
+# CI — do not add a rule whose pattern has not been proven to match.
+#
+# Known gaps (honestly, not swept under the rug):
+#  - `any` annotations/casts that are not `as any` casts — eslint's
+#    @typescript-eslint/no-explicit-any already enforces these as a hard
+#    rule, so they are not duplicated here.
+#  - dangerouslySetInnerHTML — not reliably matchable through the pattern
+#    engine (neither as a JSX attribute nor as an object property); do
+#    not re-add an unverified JSX rule.
+#  - console.log — already enforced by eslint's no-console.
+rules:
+  - id: no-eval
+    patterns:
+      - pattern: eval(...)
+    message: "eval() executes dynamic code — avoid it; gate dynamic content behind a validated allowlist"
+    languages: [typescript, javascript]
+    severity: ERROR
+
+  - id: no-new-function
+    patterns:
+      - pattern: new Function(...)
+    message: "new Function() executes dynamic code — avoid it"
+    languages: [typescript, javascript]
+    severity: ERROR
+
+  - id: no-inner-html-assignment
+    patterns:
+      - pattern: $EL.innerHTML = $E
+    message: "direct innerHTML assignment — XSS risk; use React rendering"
+    languages: [typescript, javascript]
+    severity: ERROR
+
+  - id: no-document-write
+    patterns:
+      - pattern: document.write(...)
+    message: "document.write() overwrites the whole page — avoid it"
+    languages: [typescript, javascript]
+    severity: ERROR
+
+  - id: no-as-any-cast
+    patterns:
+      - pattern: $VAL as any
+    message: "cast to `any` — type it properly"
+    languages: [typescript]
+    severity: WARNING

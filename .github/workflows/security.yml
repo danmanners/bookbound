@@ -1,7 +1,10 @@
-# Repo-level security gates (secrets + dependencies). Container images are
-# built, scanned with Trivy, and SBOMed in build.yml.
+# Repo-level security gates (secrets + dependencies + code smells).
+# Container images are built, scanned with Trivy, and SBOMed in build.yml.
 #
-# All actions pinned to full-length commit SHAs.
+# All actions pinned to full-length commit SHAs. The opengrep leg downloads a
+# pinned binary and verifies its cosign signature against the upstream
+# release's .cert/.sig before running — the same primitive Cosign's signature
+# lets the CI re-verify exactly what it is about to execute.
 name: Security
 
 on:
@@ -12,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  security-events: write # required to upload SARIF to the Security tab
 
 jobs:
   secret-scan:
@@ -43,3 +47,56 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Audit dependencies (bun pm scan)
         run: bun pm scan
+
+  code-smell-scan:
+    name: Code smells (opengrep)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install cosign (pinned)
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: "v3.1.7"
+
+      # Install the pinned opengrep release and verify the cosign signature
+      # before running — the release ships a .cert + .sig that the upstream
+      # signing action cosign-verified against the GitHub Actions OIDC id.
+      - name: Install opengrep (pinned, signature-verified)
+        run: |
+          set -euo pipefail
+          VER=v2.2.0
+          BASE="https://github.com/opengrep/opengrep/releases/download/${VER}"
+          curl -fsSL -o /tmp/opengrep "${BASE}/opengrep_linux_x86"
+          curl -fsSL -o /tmp/opengrep.cert "${BASE}/opengrep_linux_x86.cert"
+          curl -fsSL -o /tmp/opengrep.sig "${BASE}/opengrep_linux_x86.sig"
+          cosign verify-blob \
+            --cert /tmp/opengrep.cert \
+            --signature /tmp/opengrep.sig \
+            --certificate-identity-regexp "https://github.com/opengrep/opengrep.+" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            /tmp/opengrep
+          install -m 0755 /tmp/opengrep "${RUNNER_TEMP}/opengrep"
+          echo "${RUNNER_TEMP}" >> "$GITHUB_PATH"
+
+      # Report scan — never fails the job (continue-on-error). The SARIF below
+      # is what lands in the Security tab, so the upload must run even when
+      # the scan reports findings.
+      - name: Scan (report)
+        continue-on-error: true
+        run: opengrep scan --config security/opengrep.yml --sarif --sarif-output opengrep-results.sarif .
+
+      - name: Upload SARIF to GitHub Security
+        if: always()
+        uses: github/codeql-action/upload-sarif@85fbd84f16fa50e45d9220231f4d97196476e3bf # codeql-bundle-v2.27.7
+        with:
+          sarif_file: opengrep-results.sarif
+          category: opengrep
+
+      # Gate — fail the job on findings. Runs as its own scan so the SARIF
+      # above still uploads (the continue-on-error report scan reports the
+      # full picture, and this is the pass/fail).
+      - name: Gate — fail on findings
+        run: opengrep scan --config security/opengrep.yml --error .

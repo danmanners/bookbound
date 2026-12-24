@@ -17,7 +17,8 @@
     "icons": "pwa-assets-generator",
     "smoke": "bash scripts/smoke.sh",
     "container:build": "podman build --format docker -t bookbound:0.2.0 .",
-    "test:rules": "firebase emulators:exec --only firestore \"bunx vitest run -c vitest.rules.config.ts\""
+    "test:rules": "firebase emulators:exec --only firestore \"bunx vitest run -c vitest.rules.config.ts\"",
+    "lint:code": "if command -v opengrep >/dev/null 2>&1; then opengrep scan --config security/opengrep.yml --error .; else echo \"opengrep not on PATH \u2014 the Security workflow installs the pinned binary (see .github/workflows/security.yml)\"; exit 1; fi"
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "5.3.2",

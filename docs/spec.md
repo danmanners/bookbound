@@ -230,7 +230,8 @@ checksum validation, and scan-result → form-prefill mapping (pure functions,
 no camera/network in tests — metadata lookup is mocked behind a provider
 interface); a `bun run build` gate; `bun run test` and `bun run lint` in CI.
 The security gate — `.github/workflows/security.yml` (gitleaks + `bun pm
-scan`) plus the pre-commit hook — exists from M1, before the app does.
+scan` + opengrep code-smell scan) plus the pre-commit hook — exists from M1,
+before the app does.
 
 ## 6. Containerization (spec now, implement at M7)
 
@@ -444,6 +445,7 @@ breaks.
 |---|---|
 | No secrets in repo | pre-commit hook + gitleaks (CI) — fail fast, non-negotiable |
 | No vulnerable deps | `bun pm scan` in CI |
+| No code smells / risky constructs | opengrep (pinned, cosign-verified) in CI — rules repo-owned in `security/opengrep.yml` |
 | Permissions scoped | Firestore rules + `App Check` + HTTP-restricted API key (tested) |
 | Container posture | non-root image + nginx headers (smoke-tested at M6) |
 

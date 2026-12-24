@@ -102,7 +102,7 @@ podman run -d --name bookbound-web -p 0.0.0.0:8080:8080 bookbound:0.2.0
 
 Two workflows run on every push/PR/dispatch:
 
-- **`security.yml`** — repo gates: gitleaks secret scan + `bun pm scan` deps.
+- **`security.yml`** — repo gates: gitleaks secret scan + `bun pm scan` deps + **code smells** (opengrep — a pinned, cosign-verified binary scanning `security/opengrep.yml`; repo-owned rules, report-only SARIF + a gate that fails on findings).
 - **`build.yml`** — builds the container image (with the public-by-design
   Firebase client config from repo variables), Trivy-scans it, uploads the
   SARIF to the Security tab, fails on fixable CRITICAL/HIGH, generates an
